@@ -14,21 +14,32 @@
     }
   </script>
   <style>.static-demo #lan-game { display: none; }</style>
-  <script src="game.js" type="module"></script>
-  <script src="videos.js" type="module"></script>
+  <script type="module">
+    const loading = document.querySelector("#menu-loading");
+    Promise.all([import("./game.js"), import("./videos.js")]).then(() => {
+      loading.hidden = true;
+      document.querySelector(".home-actions").hidden = false;
+      document.querySelector("#menu-hint").hidden = false;
+      document.querySelector("#local-game").focus({ preventScroll: true });
+    }).catch(error => {
+      loading.textContent = "Hru se nepodařilo načíst. Obnov stránku.";
+      console.error(error);
+    });
+  </script>
 </head>
 <body>
   <main>
     <section id="menu" class="menu" aria-labelledby="title">
       <div class="menu-copy">
         <h1 id="title">Baby Turtle <span>Brawl</span></h1>
-        <nav class="home-actions" aria-label="Hlavní menu">
+        <p class="menu-help" id="menu-loading" role="status">Načítám hru…</p>
+        <nav hidden class="home-actions" aria-label="Hlavní menu">
           <button id="local-game" class="primary">Hrát na tomto PC</button>
           <button id="lan-game">Hra po LAN</button>
           <button data-controls>Ovládání</button>
           <button id="show-videos" aria-haspopup="dialog">Videa</button>
         </nav>
-        <p class="menu-help">↑ ↓ Výběr　 Enter Potvrdit　 Esc Zpět</p>
+        <p hidden id="menu-hint" class="menu-help">↑ ↓ Výběr　 Enter Potvrdit　 Esc Zpět</p>
       </div>
       <div class="onion-trail" aria-hidden="true">
         <img class="ghost ghost-far" src="assets/menu-turtle.webp" alt="">
