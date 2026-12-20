@@ -1,5 +1,9 @@
 # Historie vydání
 
+## Distribuce
+
+- Stažení hry i automatické aktualizace jsou dostupné bez účtu. Návod obsahuje záznam zápasu s Pařezem.
+
 ## 0.2.2
 
 - Opravené připojení spouštěče ke GitHubu přes TLS 1.2 a stahování ze soukromých vydání.
