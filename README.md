@@ -2,9 +2,9 @@
 
 *Želvy se dožívají až 150 let. Zdejší populace se od tohoto průměru poněkud odchyluje.*
 
-**[Stáhnout hru pro Windows x64](https://github.com/kudlap/baby-turtle-brawl/releases/latest)** · 1–4 hráči · U jednoho počítače i po síti
+**[Hrát v prohlížeči](https://kudlap.github.io/baby-turtle-brawl/hra/)** · [Stáhnout pro Windows](https://github.com/kudlap/baby-turtle-brawl/releases/latest) · [Zdrojový kód](hra/) · [ZIP](https://github.com/kudlap/baby-turtle-brawl/archive/refs/heads/master.zip)
 
-V části **Assets** stáhni a spusť **Instalovat-…exe**.
+V prohlížeči hrajete na jednom počítači. Pro LAN stáhni v části **Assets** soubor **Instalovat-…exe** nebo spusť hru ze zdrojů.
 
 ## Stručně o původu druhu
 

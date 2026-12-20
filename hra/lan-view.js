@@ -14,34 +14,6 @@ async function image(src) {
   return img;
 }
 
-// A plain HTTP invitation may not have WebGPU. Draw the same atlas frames locally.
-async function canvasRenderer(canvas, manifest) {
-  const { cell, columns } = manifest;
-  const atlases = new Map(await Promise.all(Object.keys(manifest.clips).map(async name =>
-    [name, await image("assets/" + (manifest.atlases?.[name] ?? name + ".webp"))])));
-  const ctx = canvas.getContext("2d");
-  return {
-    resize(w, h) { canvas.width = w; canvas.height = h; },
-    draw(sprites, width, height) {
-      ctx.clearRect(0, 0, width, height);
-      for (const { name, x, y, size, stretch, frame, opacity, clipY, flash } of sprites) {
-        ctx.save();
-        if (clipY !== undefined) {
-          ctx.beginPath();
-          ctx.rect(0, 0, width, clipY);
-          ctx.clip();
-        }
-        ctx.globalAlpha = opacity;
-        if (flash) ctx.filter = `brightness(${1 + flash})`;
-        const heightPx = size * stretch;
-        ctx.drawImage(atlases.get(name), frame % columns * cell, Math.floor(frame / columns) * cell,
-          cell, cell, x - size / 2, y - size / 2 + (size - heightPx) * .84, size, heightPx);
-        ctx.restore();
-      }
-    },
-  };
-}
-
 export async function createView(choose) {
   const arena = document.querySelector("#arena");
   const world = document.querySelector("#arena-world");
@@ -59,7 +31,7 @@ export async function createView(choose) {
     status.textContent = error.message;
   };
   const [renderer, shots] = await Promise.all([
-    navigator.gpu ? createRenderer(canvas, manifest, fail, 9) : canvasRenderer(canvas, manifest),
+    createRenderer(canvas, manifest, fail, 9),
     createPistolShots(document.querySelector("#pistol-shots")),
     ...weapons.map(w => image(w.image)),
   ]);

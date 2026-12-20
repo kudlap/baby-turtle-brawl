@@ -44,10 +44,14 @@ fn fragment(input: Vertex) -> @location(0) vec4f {
 `;
 
 export async function createRenderer(canvas, manifest, onError, capacity) {
-  const adapter = await navigator.gpu?.requestAdapter();
-  if (!adapter) throw new Error("WebGPU není dostupné. Otevři hru v prohlížeči s podporou WebGPU.");
-
-  const device = await adapter.requestDevice();
+  let device;
+  try {
+    const adapter = await navigator.gpu?.requestAdapter();
+    device = await adapter?.requestDevice();
+  } catch (error) {
+    console.warn("WebGPU není dostupné, používám Canvas 2D.", error);
+  }
+  if (!device) return canvasRenderer(canvas, manifest);
   const context = canvas.getContext("webgpu");
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: "premultiplied" });
@@ -116,11 +120,7 @@ export async function createRenderer(canvas, manifest, onError, capacity) {
     })
   ));
 
-  const masks = await fetch("assets/portal-contact.webp");
-  if (!masks.ok) throw new Error("Chyb� masky pro kontakt s port�lem.");
-  const bitmap = await createImageBitmap(await masks.blob());
-  const portalContact = readContactPixels(bitmap, manifest.cell);
-  bitmap.close();
+  const portalContact = await portalPixels(manifest);
   const values = new Float32Array(16);
   const { cell, columns } = manifest;
 
@@ -166,3 +166,46 @@ export async function createRenderer(canvas, manifest, onError, capacity) {
   };
 }
 
+
+async function portalPixels(manifest) {
+  const masks = await fetch("assets/portal-contact.webp");
+  if (!masks.ok) throw new Error("Chybí masky pro kontakt s portálem.");
+  const bitmap = await createImageBitmap(await masks.blob());
+  const portalContact = readContactPixels(bitmap, manifest.cell);
+  bitmap.close();
+  return portalContact;
+}
+
+async function canvasRenderer(canvas, manifest) {
+  const { cell, columns } = manifest;
+  const atlases = Object.fromEntries(await Promise.all(Object.keys(manifest.clips).map(async name => {
+    const image = new Image();
+    image.src = "assets/" + (manifest.atlases?.[name] ?? name + ".webp");
+    await image.decode();
+    return [name, { image, contactPixels: readContactPixels(image, cell) }];
+  })));
+  const portalContact = await portalPixels(manifest);
+  const ctx = canvas.getContext("2d");
+  return {
+    bodySamples: createBodySamples(atlases, manifest, portalContact),
+    resize(w, h) { canvas.width = w; canvas.height = h; },
+    draw(sprites, width, height) {
+      ctx.clearRect(0, 0, width, height);
+      for (const { name, x, y, size, stretch, frame, opacity = 1, sway = 0, clipY, flash } of sprites) {
+        ctx.save();
+        if (clipY !== undefined) {
+          ctx.beginPath();
+          ctx.rect(0, 0, width, clipY);
+          ctx.clip();
+        }
+        ctx.globalAlpha = opacity;
+        if (flash) ctx.filter = `brightness(${1 + flash})`;
+        const heightPx = size * stretch;
+        if (sway) ctx.transform(1, 0, -sway / heightPx, 1, sway * (y + .34 * size) / heightPx, 0);
+        ctx.drawImage(atlases[name].image, frame % columns * cell, Math.floor(frame / columns) * cell,
+          cell, cell, x - size / 2, y - size / 2 + (size - heightPx) * .84, size, heightPx);
+        ctx.restore();
+      }
+    },
+  };
+}

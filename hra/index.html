@@ -8,6 +8,12 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="menus.css">
+  <script>
+    if (location.hostname.endsWith(".github.io")) {
+      document.documentElement.classList.add("static-demo");
+    }
+  </script>
+  <style>.static-demo #lan-game { display: none; }</style>
   <script src="game.js" type="module"></script>
   <script src="videos.js" type="module"></script>
 </head>
