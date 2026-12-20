@@ -1,5 +1,10 @@
 # Historie vydání
 
+## 0.2.2
+
+- Opravené připojení spouštěče ke GitHubu přes TLS 1.2 a stahování ze soukromých vydání.
+- Z předchozích verzí přejdi přes nový instalátor.
+
 ## 0.2.1
 
 - První verze distribuovaná přes GitHub Releases.

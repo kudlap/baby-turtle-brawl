@@ -8,7 +8,7 @@
 2. Spusť instalátor a potvrď vytvoření zástupce na ploše. Python je součástí hry. Pro vykreslování potřebuješ Edge nebo jiný prohlížeč s funkčním WebGPU.
 3. Dvojklikem na **Baby Turtle Brawl** otevři hru. Po dohrání ji ukonči také v okně spouštěče na hlavním panelu.
 
-Pokud máš verzi 0.1.0, nainstaluj jednorázově verzi 0.2.1 nebo novější. Starý spouštěč neumí kontrolovat aktualizace.
+Pokud máš verzi 0.2.1 nebo starší, nainstaluj jednorázově verzi 0.2.2 nebo novější. Obsahuje opravené připojení ke GitHubu.
 
 ## Automatické aktualizace
 
