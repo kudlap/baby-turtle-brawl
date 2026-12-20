@@ -40,6 +40,8 @@ Posledně jmenovaný trvá na tom, že se nikam nehlásil.
 
 ## Chov v domácích podmínkách
 
+Jméno si můžeš změnit kliknutím na přezdívku. Tlačítkem **Vylosovat** svěříš svůj osud komisi pro pojmenování želv.
+
 Na jedné klávesnici můžou hrát dva současně. Další dva si přinesou ovladače nebo vlastní počítače. V případě nedostatku přátel lze přizvat až čtyři boty. Rozdíl bývá patrný zejména ve slovní zásobě.
 
 [Co je nového](CHANGELOG.md) · [Nahlásit nežádoucí chování](https://github.com/kudlap/baby-turtle-brawl/issues/new)

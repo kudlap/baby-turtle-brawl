@@ -1,4 +1,4 @@
-import { addBotIcon } from "./player-names.js";
+import { addBotIcon, shortName } from "./player-names.js";
 import { weapons } from "./weapons.js";
 
 const canvas = document.querySelector("#game");
@@ -6,7 +6,8 @@ const overlays = document.querySelector("#fighter-overlays");
 const scoreStrip = document.querySelector("#arena-scores");
 
 function label(node, id, name) {
-  node.textContent = name;
+  node.textContent = shortName(name);
+  node.title = name;
   if (!id.startsWith("AI")) return;
   addBotIcon(node);
 }

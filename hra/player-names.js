@@ -1,27 +1,43 @@
-const roots = ["Bubl", "Žab", "Krun", "Písk", "Plav", "Fík", "Žel", "Špl", "Káp", "Puk", "Mok", "Šum", "Vln", "Perl", "Zub", "Lun", "Ňuf", "Šup", "Tik", "Ryb"];
-const endings = ["ík", "ka", "ča", "ko", "ek", "an", "oš", "ák", "is", "ík"];
-const pick = values => values[Math.floor(Math.random() * values.length)];
+// Only these curated nicknames may exceed the six-character custom name limit.
+const aliases = new Map([
+  ["Přicházíme v míru", "MÍR"], ["Mistr Takayoshi", "Mistr"],
+  ["Nebojím", "Neboj"], ["Kryju tě", "Kryju"],
+  ["Střílím nerad", "Nerad"], ["Pachatel neznámý", "Viník"],
+  ["Náhodný kolemjdoucí", "Chodec"], ["Svatý Klid", "Klid"],
+  ["Kapitán Zpátečka", "Zpět"], ["Generál Omyl", "Omyl"],
+  ["Profesor Úhyb", "Úhyb"], ["Velký Neznámý", "Kdosi"],
+  ["Nic osobního", "Nic"], ["Já to nebyl", "Nevím"],
+  ["Jen procházím", "Projdu"], ["Bez obav", "Klídek"],
+  ["Máš mé slovo", "Slib"], ["Nechci potíže", "Potíž"],
+  ["Jsem tu nový", "Nový"], ["Máme dohodu", "Platí"],
+  ["Nestřílejte", "Au"], ["Tak pojď", "Pojď"],
+]);
+const nicknames = [
+  "Marod", "Pařez", "Nečum", "Uhni", "ZkusTo", "CoJe", "Čumíš", "Vedle",
+  "Pozdě", "Zkrat", "Malér", "Svědek", "Alibi", "Bacha", "Smolař", "Výpad",
+  ...aliases.keys(),
+];
+export const shortName = name => aliases.get(name) ?? name;
+const key = name => shortName(name).toLowerCase();
 
 export function cleanName(value) {
-  return String(value ?? "").normalize("NFC").replace(/[^\p{L}\p{N}_ -]/gu, "").trim().replace(/ +/g, " ").slice(0, 6).trim();
+  const name = String(value ?? "").normalize("NFC").replace(/[^\p{L}\p{N}_ -]/gu, "").trim().replace(/ +/g, " ");
+  return aliases.has(name) ? name : name.slice(0, 6).trim();
 }
 
 function generate(used) {
-  for (let i = 0; i < 50; i++) {
-    const name = pick(roots) + pick(endings);
-    if (!used.has(name.toLowerCase())) return name;
-  }
-  return "Želva";
+  const choices = nicknames.filter(name => !used.has(key(name)));
+  return choices[Math.floor(Math.random() * choices.length)] ?? "Želva";
 }
 
 // Identical nicknames remain distinguishable even with different casing.
 export function distinctNames(values, reserved = []) {
-  const used = new Set(["ai1", "ai2", "ai3", "ai4", ...reserved.map(name => name.toLowerCase())]);
+  const used = new Set(["ai1", "ai2", "ai3", "ai4", ...reserved.map(key)]);
   return values.map(value => {
     const base = cleanName(value) || generate(used);
     let name = base;
-    for (let i = 2; used.has(name.toLowerCase()); i++) name = base.slice(0, 5) + i;
-    used.add(name.toLowerCase());
+    for (let i = 2; used.has(key(name)); i++) name = shortName(base).slice(0, 5) + i;
+    used.add(key(name));
     return name;
   });
 }
@@ -39,20 +55,30 @@ export function editName(index, current, taken, onSave) {
   dialog.innerHTML = `
     <h2>Jméno hráče</h2>
     <label>Nejvýš 6 znaků<input maxlength="6" autocomplete="off" spellcheck="false" autofocus></label>
+    <small class="nickname-preview" aria-live="polite" hidden></small>
     <button class="roll">⚄ Vylosovat</button>
     <button class="primary">Uložit</button>
     <button class="back">Zrušit</button>`;
   const input = dialog.querySelector("input");
-  input.value = current;
+  const preview = dialog.querySelector(".nickname-preview");
+  let rolled;
+  function showName(name) {
+    rolled = name;
+    input.value = shortName(name);
+    preview.hidden = !aliases.has(name);
+    preview.textContent = preview.hidden ? "" : name + " · ve hře " + input.value;
+  }
+  showName(current);
+  input.oninput = () => { rolled = null; preview.hidden = true; };
   const others = [...new Set([...taken, ...names.filter((_, n) => n !== index)])];
-  const used = new Set(others.map(name => name.toLowerCase()));
+  const used = new Set(others.map(key));
   function roll() {
-    input.value = generate(new Set([...used, current.toLowerCase(), input.value.toLowerCase()]));
+    showName(generate(new Set([...used, key(current), key(input.value)])));
     input.focus();
     input.select();
   }
   function save() {
-    const value = cleanName(input.value) || generate(used);
+    const value = rolled || cleanName(input.value) || generate(used);
     const result = distinctNames([...others, value]).at(-1);
     names[index] = result;
     try { localStorage.setItem("btb-name-" + index, result); } catch { /* Session only. */ }

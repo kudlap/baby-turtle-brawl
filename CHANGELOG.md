@@ -1,5 +1,11 @@
 # Co je nového
 
+## 0.2.3
+
+Do výběhu dorazili Marod, Pařez, Nečum a dalších 35 želv. Kdo se jmenuje „Přicházíme v míru“, má v aréně nad hlavou jen „MÍR“. Na míření to nemá vliv.
+
+Vlastní jméno ti zůstane. Pro nové klikni na svou přezdívku a zvol **Vylosovat**.
+
 ## Webová verze
 
 - [Místní zápas v prohlížeči](https://kudlap.github.io/baby-turtle-brawl/hra/) funguje i bez WebGPU.
