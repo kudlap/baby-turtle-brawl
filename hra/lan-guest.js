@@ -1,0 +1,233 @@
+import { actions, assignedPad, createMatchSetup, padPressed, readGamepads } from "./match-setup.js";
+import { editName, playerName } from "./player-names.js";
+import { createView } from "./lan-view.js";
+import { post, description, stateChannel } from "./rtc.js";
+import { drawRoster } from "./room.js";
+import { initMenuKeys } from "./menu-keys.js";
+
+const menu = document.querySelector("#menu");
+const status = document.querySelector("[role=status]");
+const context = document.querySelector("#context");
+const arena = document.querySelector("#arena");
+const address = new URLSearchParams(location.search).get("room");
+const host = address ? new URL(address) : new URL(location.origin);
+if (address && (host.protocol !== "http:" || !/^(127[.]0[.]0[.]1|192[.]168[.]\d+[.]\d+|10[.]\d+[.]\d+[.]\d+|172[.](1[6-9]|2\d|3[01])[.]\d+[.]\d+)$/.test(host.hostname) ||
+    Number(host.port) < 49152)) throw new Error("Neplatná adresa místnosti.");
+let view, loading, player;
+function preload() {
+  loading ??= createView(weapon => {
+    if (playing && channel?.readyState === "open") channel.send("weapon:" + weapon.id);
+  });
+  return loading;
+}
+const ready = document.querySelector("#ready");
+const form = document.querySelector("form");
+const leave = document.querySelector("#leave");
+let peer, channel, playing = false;
+const held = new Set();
+const pause = document.querySelector("#guest-pause");
+const guest = {
+  id: "P1",
+  validate(problem) {
+    ready.disabled = !!problem;
+    if (problem && !playing && ready.dataset.ready === "yes" && channel?.readyState === "open") {
+      channel.send("wait");
+    }
+  },
+};
+let storage;
+try { storage = localStorage; } catch { /* Session only */ }
+const setup = createMatchSetup(storage, guest);
+const keys = document.querySelector("#input-settings");
+let profile, lastMask = 0;
+function pollInputs() {
+  if (!playing || pause.open) setup.poll(readGamepads());
+  else if (profile.device === "pad" && !document.hidden) {
+    const pad = assignedPad(profile, readGamepads());
+    const [x, y] = pad?.axes ?? [0, 0];
+    const down = index => padPressed(pad, index);
+    const digital = [12, 14, 13, 15].map(down);
+    const directions = digital.some(Boolean) ? digital :
+      [y < -.4, x < -.4, y > .4, x > .4];
+    transmit([...directions, down(profile.buttons.fire), down(profile.buttons.dodge), down(profile.buttons.cycle)]);
+  }
+  requestAnimationFrame(pollInputs);
+}
+requestAnimationFrame(pollInputs);
+
+function requestPause(value) {
+  if (playing && channel?.readyState === "open") channel.send(value ? "pause" : "resume");
+}
+document.querySelector("#pause-game").onclick = () => requestPause(true);
+document.querySelector("#resume-game").onclick = () => requestPause(false);
+pause.oncancel = event => {
+  event.preventDefault();
+  requestPause(false);
+};
+
+initMenuKeys();
+document.querySelector("#full").onclick = () => document.documentElement.requestFullscreen();
+ready.onclick = () => {
+  if (channel?.readyState === "open") channel.send(ready.dataset.ready === "yes" ? "wait" : "ready");
+};
+function finish(message) {
+  playing = false;
+  held.clear();
+  const old = peer;
+  peer = channel = null;
+  old?.close();
+  document.querySelector(".name-editor")?.close();
+  view?.stop();
+  pause.close();
+  keys.close();
+  menu.hidden = false;
+  arena.hidden = true;
+  ready.hidden = true;
+  leave.hidden = !fromList;
+  leave.textContent = "Zpět";
+  context.textContent = "";
+  document.querySelector(".roster").replaceChildren();
+  status.textContent = message;
+  form.hidden = false;
+  form.querySelector("input").focus();
+}
+leave.onclick = () => {
+  if (channel?.readyState === "open") channel.send("leave");
+  finish("Místnost jsi opustil.");
+  if (fromList) history.back();
+};
+function transmit(flags = []) {
+  const mask = flags.reduce((value, pressed, index) => pressed ? value | (1 << index) : value, 0);
+  if (playing && mask !== lastMask && channel?.readyState === "open") {
+    channel.send(String(mask));
+    lastMask = mask;
+  }
+}
+function handle(event) {
+  if (!playing || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.code === "KeyP") {
+    event.preventDefault();
+    if (event.type === "keydown" && !event.repeat) requestPause(!pause.open);
+    return;
+  }
+  if (pause.open || profile.device !== "keyboard" ||
+      !actions.some(action => profile.keys[action].includes(event.code))) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (event.type === "keydown") held.add(event.code);
+  else held.delete(event.code);
+  transmit(actions.map(action => profile.keys[action].some(key => held.has(key))));
+}
+window.addEventListener("keydown", handle);
+window.addEventListener("keyup", handle);
+window.addEventListener("blur", () => { held.clear(); transmit(); });
+
+async function join(token) {
+  form.hidden = true;
+  leave.hidden = false;
+  leave.textContent = "Opustit místnost";
+  status.textContent = "Připojuji…";
+  const current = new RTCPeerConnection({ iceServers: [] });
+  peer = current;
+  const updates = stateChannel(current);
+  updates.onmessage = event => {
+    if (peer === current && playing) view.receive(JSON.parse(event.data));
+  };
+  channel = current.createDataChannel("input");
+  channel.onopen = () => {
+    if (peer === current) channel.send("name:" + playerName(0));
+  };
+  channel.onmessage = event => {
+    if (peer !== current) return;
+    const state = JSON.parse(event.data);
+    if (state.start) {
+      document.querySelector(".name-editor")?.close();
+      profile = setup.profile();
+      lastMask = 0;
+      playing = true;
+      keys.close();
+      menu.hidden = true;
+      arena.hidden = false;
+      view.start(player, state.start, state.botNames);
+      return;
+    }
+    if (playing) {
+      if ("paused" in state) {
+        view.pause(state.paused);
+        held.clear();
+        if (state.paused) {
+          if (!pause.open) pause.showModal();
+        } else {
+          profile = setup.profile();
+          keys.close();
+          pause.close();
+          document.querySelector("#game").focus();
+          transmit();
+        }
+      } else if (state.wallpaper) view.scene(state);
+      return;
+    }
+    player = "P" + (state.me + 1);
+    if (guest.name !== state.names[state.me] || guest.id !== player) {
+      guest.name = state.names[state.me];
+      guest.id = player;
+      setup.refresh();
+    }
+    document.querySelector(".room-card h2").textContent = state.name;
+    drawRoster(document.querySelector(".roster"), state, (i, names) => {
+      editName(0, names[i], names.filter((_, n) => i !== n), name => {
+        if (peer === current && !playing) channel.send("name:" + name);
+      });
+    });
+    context.textContent = `Hra po LAN · Boti ${state.bots}`;
+    const confirmed = state.ready[state.me - state.local];
+    ready.dataset.ready = confirmed ? "yes" : "no";
+    ready.textContent = confirmed ? "Zrušit připravenost" : "Jsem připraven";
+    status.textContent = confirmed ? "Čekáš na start zápasu." : "Potvrď, až budeš připraven.";
+    if (!view) {
+      status.textContent = "Načítám místní grafiku…";
+      preload().then(result => {
+        if (peer !== current) return;
+        view = result;
+        ready.hidden = false;
+        status.textContent = "Potvrď, až budeš připraven.";
+        ready.focus();
+      }).catch(() => finish("Grafiku se nepodařilo načíst. Spusť aktuální verzi hry."));
+      return;
+    }
+    if (ready.hidden) {
+      ready.hidden = false;
+      ready.focus();
+    }
+  };
+  channel.onclose = () => {
+    if (peer === current) finish("Spojení skončilo. Pro další zápas otevři novou pozvánku.");
+  };
+  try {
+    const { id } = await post(host.origin + "/join", { token, offer: await description(current) });
+    for (let i = 0; i < 80; i++) {
+      await new Promise(resolve => setTimeout(resolve, 350));
+      if (current !== peer) return;
+      const { answer } = await post(host.origin + "/answer", { token, id });
+      if (answer) {
+        await current.setRemoteDescription({ type: "answer", sdp: answer });
+        setTimeout(() => {
+          if (peer === current && channel.readyState !== "open") finish("Přímé spojení se nezdařilo.");
+        }, 12000);
+        return;
+      }
+    }
+    throw new Error("timeout");
+  } catch (error) {
+    if (peer === current) finish(error.message === "429" ? "Příliš mnoho pokusů. Počkej minutu." :
+      error.message === "403" ? "Zkontroluj kód místnosti." : "Místnost je plná nebo nedostupná.");
+  }
+}
+form.onsubmit = event => {
+  event.preventDefault();
+  join(form.querySelector("input").value.trim());
+};
+const fromList = ["#join", "#code"].includes(location.hash);
+if (location.hash === "#join") join("");
+else if (!fromList && location.hash.length > 1) join(location.hash.slice(1));
+else finish("Zadej kód od zakladatele.");

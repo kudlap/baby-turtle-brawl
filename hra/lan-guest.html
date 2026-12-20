@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="menus.css">
+  <title>Baby Turtle Brawl · Host</title>
+</head>
+<body>
+  <main id="menu" class="menu guest">
+    <section class="room-card">
+      <h2>Čekárna</h2>
+      <p id="context"></p>
+      <ul class="roster"></ul>
+      <form hidden>
+        <label>Kód místnosti <input maxlength="6" required autocomplete="off" placeholder="Lima42"></label>
+        <button>Připojit</button>
+      </form>
+      <button id="ready" class="primary" hidden>Jsem připraven</button>
+      <button id="keys" data-controls>Ovládání</button>
+      <p role="status">Připojuji…</p>
+      <button id="leave" class="back">Opustit místnost</button>
+    </section>
+    <div class="onion-trail" aria-hidden="true">
+      <img class="menu-hero" src="assets/menu-turtle.webp" alt="">
+    </div>
+  </main>
+    <section id="arena" class="playfield" aria-label="Hřiště" hidden>
+      <div id="arena-world">
+      <canvas class="arena-depth" aria-hidden="true"></canvas>
+      <canvas class="arena-depth" aria-hidden="true"></canvas>
+      <canvas id="arena-portal" aria-hidden="true"></canvas>
+      <canvas id="game" tabindex="-1" aria-label="Hřiště"></canvas>
+      <div id="weapon-pickups" aria-hidden="true"></div>
+      <div id="fighter-overlays" aria-hidden="true"></div>
+      <div id="pistol-shots" aria-hidden="true"></div>
+      <div id="arena-perks" aria-hidden="true"></div>
+      <p id="status" role="status">Načítám animace…</p>
+      <div class="arena-hud">
+        <div class="arena-tools">
+          <button id="pause-game" class="arena-tool" aria-label="Pauza (P)" aria-keyshortcuts="P">Ⅱ <kbd>P</kbd></button>
+          <button id="full" class="arena-tool">Celá obrazovka</button>
+        </div>
+      </div>
+      <div id="arena-scores" class="arena-scores" role="group" aria-label="Zbraně, střelivo a zásahy"></div>
+      </div>
+    </section>
+  <dialog id="guest-pause" class="panel" aria-label="Pauza">
+    <h2>Pauza</h2>
+    <button id="resume-game" class="primary" autofocus>Pokračovat <kbd>P</kbd></button>
+    <button id="paused-keys" data-controls>Ovládání</button>
+  </dialog>
+  <script type="module" src="lan-guest.js"></script>
+</body></html>

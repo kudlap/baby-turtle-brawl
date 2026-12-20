@@ -1,0 +1,134 @@
+/* Shared menu and LAN room surfaces. */
+:root {
+  --pine: #255645;
+  --line: #cbb28c;
+  --leaf: #e4eed5;
+  --card: #fff5df;
+}
+.menu { overflow-y: auto; align-content: safe center; }
+.menu-copy { align-self: safe center; }
+.menu h1 { font-size: clamp(3rem, min(7vw, 11vh), 7.5rem); margin-bottom: clamp(18px, 4vh, 38px); }
+.home-actions, .panel, .room-card {
+  color: var(--ink);
+  text-align: left;
+}
+.home-actions { display: grid; width: min(100%, 320px); gap: 8px; }
+.home-actions button, .panel > button, #participants > button, :where(#invite) > button, .room-card > button {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  padding: 12px 18px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: #fff3dc;
+  text-align: center;
+  font: 680 1rem/1.3 system-ui;
+}
+.home-actions button { text-align: left; }
+.home-actions button::after { content: "›"; float: right; font-size: 1.3rem; line-height: 1; }
+:is(.home-actions,.panel,.room-card) button.primary {
+  background: var(--pine);
+  color: white;
+  border-color: #204838;
+  box-shadow: inset 0 -3px #153d305e;
+}
+:is(.home-actions,.panel,.room-card) button.back { background: transparent; border-color: transparent; color: #854025; }
+:is(.home-actions,.panel,.room-card) button:disabled { opacity: .48; cursor: default; }
+:is(.home-actions,.panel,.room-card) button:enabled:hover { filter: brightness(.94); }
+:is(#menu,.panel,.room-card) :is(button,select):focus-visible {
+  outline: 3px solid #b65b2d;
+  outline-offset: 2px;
+  scroll-margin-block: 10px;
+}
+.menu-help, .panel p, .room-card p { color: #694c38; font: 500 .87rem/1.45 system-ui; margin: 12px 0; }
+.panel, .room-card {
+  background: var(--card);
+  width: min(390px, 94vw);
+  border: 1px solid #b2926d;
+  border-radius: 22px;
+  padding: clamp(16px, 3vw, 26px);
+  box-shadow: 0 4px #755137, 0 14px 42px #43251128;
+}
+.panel { max-height: 92dvh; }
+.panel::backdrop { background: #241e185e; }
+.panel h2, .room-card h2 { font: bold 2rem/1.1 Georgia,serif; letter-spacing: -.04em; margin: 0 0 20px; }
+.panel button + button, .panel > button, .room-card > button, #participants > button { margin-top: 9px; }
+.panel .input-panel button { margin-top: 0; }
+#setup-status:empty, .panel p:empty { display: none; }
+#setup-status, #lan-lost { color: var(--rust); }
+.match-options { display: grid; gap: 7px; }
+.match-options label { justify-content: space-between; }
+.match-options select { min-width: 70px; text-align: center; }
+#input-settings { width: min(490px, 96vw); }
+#input-settings .input-panel { max-height: none; padding: 0; border: 0; background: none; gap: 14px; }
+.input-panel small { font-size: .79rem; }
+.input-panel #input-feedback { margin: 0; padding: 5px; background: #ffe2aa; }
+.input-panel .shortcut-row { display: flex; align-items: center; gap: 8px; font-size: .84rem; }
+.shortcut-row kbd { border: 1px solid var(--line); padding: 2px 6px; border-radius: 5px; }
+#lan { width: min(445px,94vw); }
+.address { display: flex; align-items: center; gap: 6px; justify-content: space-between; padding: 10px; background: #f3e5c7; border-radius: 10px; }
+.address code { overflow-wrap: anywhere; user-select: all; font-size: .9rem; }
+.address button { background: var(--card); padding: 6px; border-radius: 6px; border: 1px solid var(--line); font-size: .8rem; }
+.roster { list-style: none; padding: 0; margin: 14px 0; }
+.roster li { display: flex; align-items: center; gap: 9px; padding: 8px 0; font-size: .91rem; }
+.roster li + li { border-top: 1px solid #dac9a7; }
+.player-name { border: 0; font: 750 .9rem system-ui; color: white; background: #355a75; padding: 5px 8px; border-radius: 8px; }
+.roster li:nth-child(2) .player-name, #player-names span:nth-child(2) .player-name { background: #823e32; }
+.roster li:nth-child(3) .player-name, #player-names span:nth-child(3) .player-name { background: #65487a; }
+.roster li:nth-child(4) .player-name, #player-names span:nth-child(4) .player-name { background: #885828; }
+.roster small { margin-left: auto; color: #765231; }
+.roster .ready small { color: var(--pine); font-weight: bold; }
+@media (max-width:760px) {
+  .home-actions { margin-inline: auto; }
+  .menu .onion-trail { height: min(31dvh, 270px); min-height: 0; }
+  .menu .onion-trail img { width: min(54%, 23dvh); }
+  .menu h1 { font-size: clamp(2.4rem,8vh,4rem); }
+}
+@media (max-height:590px) {
+  .menu .onion-trail { display:none; }
+  .menu { grid-template-columns: 1fr; justify-items: center; }
+  .menu h1 { font-size: 2.4rem; }
+  .menu h1 span { display:inline; }
+}
+
+.guest .room-card { justify-self: center; }
+.room-card form { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.room-card input, .room-card form button { padding:8px; border:1px solid var(--line); border-radius:8px; font:inherit; }
+.room-card input { width:95px; }
+.room-card form button { color:white; background:var(--pine); }
+.guest-player { outline: 2px solid #255645; }
+:fullscreen #full { display:none; }
+
+#lan-options #participants + div { margin-top: 9px; }
+#room-list { display: grid; gap: 8px; }
+#room-list button {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 6px; padding: 14px; border-radius: 12px;
+  color: var(--ink); background: var(--leaf); border: 1px solid #aec59c;
+}
+#room-list small { color: var(--pine); }
+
+
+#player-names { display:flex; flex-wrap:wrap; gap:9px 16px; margin:12px 0; }
+#player-names span { display:flex; align-items:center; gap:6px; font-size:.8rem; }
+button.player-name::after { content:" ✎"; font-size:.8em; }
+.roster li { flex-wrap:wrap; }
+.name-editor label { display:grid; gap:6px; font-size:.9rem; }
+.name-editor input { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; font:700 1.15rem system-ui; }
+.fighter-tag, .score-chip strong, .player-name { white-space:nowrap; }
+
+.roster li.bot-roster .player-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #4a592d;
+}
+
+#lan-context, .bot-stepper { display:flex; align-items:center; gap:10px; }
+#lan-context { justify-content:space-between; margin:10px 0; color:#765231; }
+.bot-stepper button {
+  width:34px; height:34px; background:var(--card); color:var(--pine);
+  border:1px solid var(--line); border-radius:9px; font:bold 21px system-ui;
+}
+.bot-stepper button:disabled { opacity:.38; }
+.bot-stepper output { font-weight:700; font-variant-numeric:tabular-nums; }
