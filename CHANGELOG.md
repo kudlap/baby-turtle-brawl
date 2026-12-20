@@ -1,0 +1,13 @@
+# Historie vydání
+
+## 0.2.1
+
+- První verze distribuovaná přes GitHub Releases.
+- Spouštěč ověřuje podepsaný seznam souborů, aktualizuje změněné soubory a uchovává předchozí verzi.
+- Soukromá vydání podporují přihlášení přes GitHub CLI. Hra funguje i offline.
+
+## 0.1.0
+
+- Místní i síťová hra, upravitelné ovládání, jména hráčů a botů.
+- Zakladatel může upravovat počet botů v čekárně.
+- Instalátor a přenosné vydání pro Windows x64.
