@@ -20,7 +20,7 @@
       </form>
       <button id="ready" class="primary" hidden>Jsem připraven</button>
       <button id="keys" data-controls>Ovládání</button>
-      <p role="status">Připojuji…</p>
+      <p role="status">Načítám čekárnu…</p>
       <button id="leave" class="back">Opustit místnost</button>
     </section>
     <div class="onion-trail" aria-hidden="true">
@@ -52,5 +52,22 @@
     <button id="resume-game" class="primary" autofocus>Pokračovat <kbd>P</kbd></button>
     <button id="paused-keys" data-controls>Ovládání</button>
   </dialog>
-  <script type="module" src="lan-guest.js"></script>
+  <script>
+    // Keep a useful message even if a module cannot load or execute.
+    if (new URLSearchParams(location.search).has("online")) {
+      const status = document.querySelector("[role=status]");
+      console.info("[BTB Online · host] Načítám čekárnu");
+      const timer = setTimeout(() => {
+        status.textContent = "Čekárna se načítá déle než obvykle. Zkus znovu otevřít pozvánku.";
+        console.warn("[BTB Online · host] Načtení modulů trvá přes 12 s");
+      }, 12000);
+      import("./lan-guest.js").catch(() => {
+        status.textContent = "Čekárnu se nepodařilo spustit. Otevři pozvánku v aktuálním prohlížeči.";
+        console.error("[BTB Online · host] Chyba načtení nebo spuštění čekárny");
+      }).finally(() => clearTimeout(timer));
+    }
+  </script>
+  <script type="module">
+    if (!new URLSearchParams(location.search).has("online")) await import("./lan-guest.js");
+  </script>
 </body></html>

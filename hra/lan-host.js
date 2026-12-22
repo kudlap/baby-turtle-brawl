@@ -2,7 +2,7 @@ import { openOnline } from "./online.js";
 import { maxBots } from "./match-setup.js";
 import { playerName, cleanName, distinctNames, editName } from "./player-names.js";
 import { drawRoster } from "./room.js";
-import { post, description, stateChannel } from "./rtc.js";
+import { post, description, stateChannel, connectionLog, tracePeer } from "./rtc.js";
 
 export function createLan(start, input, setPaused, disconnected) {
   const dialog = document.querySelector("#lan");
@@ -12,6 +12,7 @@ export function createLan(start, input, setPaused, disconnected) {
   const invite = document.querySelector("#invite");
   const link = invite.querySelector("code");
   const status = dialog.querySelector("[role=status]");
+  let log, visitor = 0;
   const peers = new Map();
   let room, timer, playing = false, capacity, frameId = 0, lastFrame = -Infinity;
   async function call(op, data = {}) {
@@ -104,6 +105,10 @@ export function createLan(start, input, setPaused, disconnected) {
   }
   async function accept(id, offer) {
     const peer = new RTCPeerConnection({ iceServers: room.servers ?? [] });
+    const roomLog = room.code && log;
+    const number = ++visitor;
+    const trace = roomLog ? (message, warn) => roomLog("Host " + number + " · " + message, warn) : null;
+    if (trace) tracePeer(peer, trace);
     const guest = { peer, id, updates: stateChannel(peer) };
     peers.set(id, guest);
     refresh();
@@ -125,7 +130,7 @@ export function createLan(start, input, setPaused, disconnected) {
     peer.ondatachannel = ({ channel }) => {
       if (guest.channel || channel.label !== "input") return channel.close();
       guest.channel = channel;
-      channel.onopen = refresh;
+      channel.onopen = () => { trace?.("Datový kanál otevřen"); refresh(); };
       channel.onclose = drop;
       let windowStart = performance.now(), messages = 0;
       channel.onmessage = event => {
@@ -149,12 +154,17 @@ export function createLan(start, input, setPaused, disconnected) {
       };
       refresh();
     };
-    setTimeout(() => { if (guest.channel?.readyState !== "open") drop(); }, 18000);
+    setTimeout(() => {
+      if (peers.get(id) === guest && guest.channel?.readyState !== "open") {
+        trace?.("Kanál se neotevřel do 18 s", true);
+        drop();
+      }
+    }, 18000);
     try {
       await peer.setRemoteDescription({ type: "offer", sdp: offer });
-      const answer = await description(peer);
+      const answer = await description(peer, trace);
       if (peers.get(id) === guest) await call("answer", { id, answer });
-    } catch { drop(); }
+    } catch { trace?.("Chyba při vytváření nebo odesílání odpovědi", true); drop(); }
   }
   async function poll(current) {
     if (!room || current !== room || playing) return;
@@ -180,6 +190,10 @@ export function createLan(start, input, setPaused, disconnected) {
   function showPage(next) {
     search++;
     page = next;
+    if (log && next !== "room") {
+      log.panel.remove();
+      log = null;
+    }
     opening = false;
     lanMode.hidden = onlineMode.hidden = next !== "mode";
     access.closest(".match-options").hidden = online;
@@ -279,9 +293,14 @@ export function createLan(start, input, setPaused, disconnected) {
     if (opening) return;
     opening = open.disabled = true;
     const request = search;
-    if (online) status.textContent = "Zakládám online místnost…";
+    if (online) {
+      log?.panel.remove();
+      log = connectionLog("zakladatel", status);
+      visitor = 0;
+      status.textContent = "Zakládám online místnost…";
+    }
     try {
-      const created = online ? await openOnline(admit, connectionChanged) :
+      const created = online ? await openOnline(admit, connectionChanged, log) :
         await call("open", { limit: capacity, public: access.value === "public" });
       if (!dialog.open || request !== search) {
         if (created.code) return created.close();
@@ -301,6 +320,7 @@ export function createLan(start, input, setPaused, disconnected) {
       if (!online) poll(room);
     } catch {
       if (request !== search) return;
+      if (online) log?.("Místnost se nepodařilo otevřít", true);
       status.textContent = online ? "Online služba není dostupná. Zkus to později." : "Místnost nelze založit. Zkontroluj domácí síť a spusť nový server hry.";
       opening = open.disabled = false;
     }

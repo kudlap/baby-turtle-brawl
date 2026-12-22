@@ -135,3 +135,15 @@ button.player-name::after { content:" ✎"; font-size:.8em; }
 }
 .bot-stepper button:disabled { opacity:.38; }
 .bot-stepper output { font-weight:700; font-variant-numeric:tabular-nums; }
+.connection-log { margin: 10px 0; color: #694c38; font: 600 .82rem/1.4 system-ui; }
+.connection-log summary { cursor: pointer; }
+.connection-log pre {
+  max-height: 22vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  background: #eaddc4;
+  border-radius: 6px;
+  font: 12px/1.5 monospace;
+}

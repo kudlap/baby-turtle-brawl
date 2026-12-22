@@ -2,6 +2,7 @@
 
 ## Web a zdroje po 0.3.0
 
+- V režimu Online mohou oba hráči rozbalit průběh připojení. Host vidí, na který krok čeká.
 - Celé přezdívky hráčů a botů v aréně i ve skóre.
 - Tři samostatné osobní bonusy na 30 sekund s odpočtem u inventáře. Výměnu spustí úskok.
 - Devět průchozích trsů trávy se čtyřmi řadami stébel.

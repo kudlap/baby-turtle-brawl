@@ -43,20 +43,22 @@ async function iceServers() {
   return servers;
 }
 
-function connect(id, key, receive, lost) {
+function connect(id, key, receive, lost, log) {
+  log("Připojuji se k PeerServeru…");
   return new Promise((resolve, reject) => {
     const params = new URLSearchParams({ key: "peerjs", id, version: "1.5.5", token: hex(random(24)) });
     const socket = new WebSocket(broker + "?" + params);
     let heartbeat, opened = false, closed = false;
-    const deadline = setTimeout(failed, 12000);
+    const deadline = setTimeout(() => failed("časový limit 12 s"), 12000);
     function close() {
       closed = true;
       clearTimeout(deadline);
       clearInterval(heartbeat);
       socket.close();
     }
-    function failed() {
+    function failed(reason) {
       if (closed) return;
+      log("PeerServer · " + reason, true);
       close();
       if (opened) lost();
       else reject(new Error("signaling"));
@@ -71,14 +73,17 @@ function connect(id, key, receive, lost) {
         sdp: { type: type.toLowerCase(), sdp: message }, metadata: base64(new Uint8Array(data)),
       };
       socket.send(JSON.stringify({ type, dst, payload }));
+      log("Odesláno " + type);
     }
-    socket.onclose = socket.onerror = failed;
+    socket.onclose = event => failed("spojení uzavřeno (" + event.code + ")");
+    socket.onerror = () => failed("chyba WebSocket");
     socket.onmessage = async event => {
       if (closed || typeof event.data !== "string" || event.data.length > 48000) return;
       try {
         const { type, src, payload } = JSON.parse(event.data);
         if (type === "OPEN" && !opened) {
           opened = true;
+          log("PeerServer připojen");
           clearTimeout(deadline);
           heartbeat = setInterval(() => {
             if (socket.readyState === WebSocket.OPEN) socket.send('{"type":"HEARTBEAT"}');
@@ -86,13 +91,17 @@ function connect(id, key, receive, lost) {
           resolve({ send, close });
           return;
         }
-        if (["ERROR","ID-TAKEN","INVALID-KEY"].includes(type)) return failed();
+        if (["ERROR","ID-TAKEN","INVALID-KEY"].includes(type)) return failed(type);
+        if (type === "EXPIRE") log("PeerServer · adresát nedostupný (EXPIRE)", true);
         if (!opened || !["OFFER","ANSWER"].includes(type) || typeof src !== "string" ||
             !src.startsWith(namespace) || src.length !== id.length) return;
         const message = payload.sdp.sdp;
         if (await crypto.subtle.verify("HMAC", key, decode(payload.metadata), aad(type, src, id + ":" + message))
-            && !closed) receive(type, src, message);
-      } catch { /* Ignore malformed or unauthenticated signals. */ }
+            && !closed) {
+          log("Přijato a ověřeno " + type);
+          receive(type, src, message);
+        } else if (!closed) log("Zprávu se nepodařilo ověřit", true);
+      } catch { log("Neplatná zpráva signalizace", true); }
     };
   });
 }
@@ -108,7 +117,8 @@ async function rejectOffer(socket, src, sdp) {
   } finally { peer.close(); }
 }
 
-export async function openOnline(offer, offline) {
+export async function openOnline(offer, offline, log) {
+  log("Zakládám místnost · " + namespace.slice(0, -1));
   const raw = Array.from(random(10), n => alphabet[n & 31]).join("");
   const code = raw.slice(0, 5) + "-" + raw.slice(5);
   const [{ id, key }, servers] = await Promise.all([credentials(raw), iceServers()]);
@@ -117,7 +127,10 @@ export async function openOnline(offer, offline) {
   function receive(type, src, sdp) {
     if (type !== "OFFER" || seen.has(src) || seen.size >= 256) return;
     seen.add(src);
-    if (!offer(room, src, sdp)) rejectOffer(socket, src, sdp).catch(() => {});
+    if (!offer(room, src, sdp)) {
+      log("Host odmítnut · místnost je plná nebo zavřená", true);
+      rejectOffer(socket, src, sdp).catch(() => log("Odmítnutí se nepodařilo odeslat", true));
+    }
   }
   const room = {
     name: "Čekárna", url: invite + code, code, servers,
@@ -126,11 +139,12 @@ export async function openOnline(offer, offline) {
   };
   async function reconnect() {
     if (stopped) return;
+    log("Obnovuji spojení s PeerServerem…");
     offline(room, true);
     await new Promise(resolve => setTimeout(resolve, delay));
     if (stopped) return;
     try {
-      socket = await connect(id, key, receive, reconnect);
+      socket = await connect(id, key, receive, reconnect, log);
       if (stopped) socket.close();
       else { delay = 2000; offline(room, false); }
     } catch {
@@ -138,27 +152,33 @@ export async function openOnline(offer, offline) {
       reconnect();
     }
   }
-  socket = await connect(id, key, receive, reconnect);
+  socket = await connect(id, key, receive, reconnect, log);
   return room;
 }
 
-export async function joinOnline(peer, code, description) {
+export async function joinOnline(peer, code, description, log, progress) {
+  progress("Připravuji spojení · " + namespace.slice(0, -1));
   const [{ id, key }, servers] = await Promise.all([credentials(code), iceServers()]);
   if (peer.signalingState === "closed") return;
   peer.setConfiguration({ iceServers: servers });
-  const sdp = await description(peer);
+  progress("Hledám síťové cesty pro WebRTC…");
+  const sdp = await description(peer, log);
   if (peer.signalingState === "closed") return;
+  progress("Připojuji se k online službě…");
   let accept, fail;
   const answer = new Promise((resolve, reject) => { accept = resolve; fail = reject; });
   const socket = await connect(namespace + hex(random(16)), key, (type, src, data) => {
     if (type === "ANSWER" && src === id) accept(data);
-  }, () => fail(new Error("signaling")));
+  }, () => fail(new Error("signaling")), log);
   const timer = setTimeout(() => fail(new Error("timeout")), 18000);
   try {
     if (peer.signalingState === "closed") return;
     await socket.send("OFFER", id, sdp);
+    progress("Čekám na odpověď zakladatele…");
     const result = await answer;
+    if (peer.signalingState === "closed") return;
     if (/^m=application 0 /m.test(result)) throw new Error("full");
+    progress("Navazuji přímé spojení WebRTC…");
     await peer.setRemoteDescription({ type: "answer", sdp: result });
   } finally {
     clearTimeout(timer);

@@ -1,7 +1,7 @@
 import { actions, assignedPad, createMatchSetup, padPressed, readGamepads } from "./match-setup.js";
 import { cleanName, editName, playerName } from "./player-names.js";
 import { createView } from "./lan-view.js";
-import { post, description, stateChannel } from "./rtc.js";
+import { post, description, stateChannel, connectionLog, tracePeer } from "./rtc.js";
 import { drawRoster } from "./room.js";
 import { initMenuKeys } from "./menu-keys.js";
 
@@ -11,6 +11,8 @@ const context = document.querySelector("#context");
 const arena = document.querySelector("#arena");
 const address = new URLSearchParams(location.search).get("room");
 const online = !address && location.pathname.endsWith("/lan-guest.html") && new URLSearchParams(location.search).has("online");
+const log = online ? connectionLog("host", status) : null;
+let joinTimer;
 const host = address ? new URL(address) : new URL(location.origin);
 if (address && (host.protocol !== "http:" || !/^(127[.]0[.]0[.]1|192[.]168[.]\d+[.]\d+|10[.]\d+[.]\d+[.]\d+|172[.](1[6-9]|2\d|3[01])[.]\d+[.]\d+)$/.test(host.hostname) ||
     Number(host.port) < 49152)) throw new Error("Neplatná adresa místnosti.");
@@ -72,6 +74,8 @@ ready.onclick = () => {
   if (channel?.readyState === "open") channel.send(ready.dataset.ready === "yes" ? "wait" : "ready");
 };
 function finish(message) {
+  clearTimeout(joinTimer);
+  if (peer) log?.(message, true);
   playing = false;
   held.clear();
   player = undefined;
@@ -126,12 +130,41 @@ window.addEventListener("keyup", handle);
 window.addEventListener("blur", () => { held.clear(); transmit(); });
 
 async function join(token) {
+  if (peer) return;
+  try {
+    await startConnection(token);
+  } catch {
+    if (!peer) log?.("WebRTC se nespustilo", true);
+    finish("WebRTC se nespustilo. Otevři odkaz v aktuálním prohlížeči.");
+  }
+}
+
+async function startConnection(token) {
   form.hidden = true;
   leave.hidden = false;
   leave.textContent = "Opustit místnost";
   status.textContent = "Připojuji…";
   const current = new RTCPeerConnection({ iceServers: [] });
   peer = current;
+  function progress(message) {
+    if (peer !== current || player) return;
+    log(message);
+    status.textContent = message;
+  }
+  function deadline(ms, message) {
+    clearTimeout(joinTimer);
+    joinTimer = setTimeout(() => {
+      if (peer === current && !player) finish(message);
+    }, ms);
+  }
+  if (online) {
+    tracePeer(current, log);
+    deadline(50000, "Připojení překročilo časový limit. Zkus to znovu.");
+    current.addEventListener("connectionstatechange", () => {
+      if (peer === current && !player && current.connectionState === "failed")
+        finish("Přímé spojení WebRTC selhalo. Síť může vyžadovat TURN.");
+    });
+  }
   const updates = stateChannel(current);
   updates.onmessage = event => {
     if (peer !== current || !playing) return;
@@ -142,7 +175,12 @@ async function join(token) {
   };
   channel = current.createDataChannel("input");
   channel.onopen = () => {
-    if (peer === current) channel.send("name:" + playerName(0));
+    if (peer !== current) return;
+    if (online && !player) {
+      progress("Datový kanál otevřen. Čekám na čekárnu…");
+      deadline(10000, "Spojení funguje, ale zakladatel neposlal údaje čekárny.");
+    }
+    channel.send("name:" + playerName(0));
   };
   channel.onmessage = event => {
     if (peer !== current) return;
@@ -188,6 +226,10 @@ async function join(token) {
       } else if (state.wallpaper) view.scene(state);
       return;
     }
+    if (!player) {
+      clearTimeout(joinTimer);
+      log?.("Přijata čekárna");
+    }
     player = "P" + (state.me + 1);
     if (guest.name !== state.names[state.me] || guest.id !== player) {
       guest.name = state.names[state.me];
@@ -206,9 +248,11 @@ async function join(token) {
     ready.textContent = confirmed ? "Zrušit připravenost" : "Jsem připraven";
     status.textContent = confirmed ? "Čekáš na start zápasu." : "Potvrď, až budeš připraven.";
     if (!view) {
+      if (!loading) log?.("Načítám grafiku");
       status.textContent = "Načítám místní grafiku…";
       preload().then(result => {
         if (peer !== current) return;
+        if (!view) log?.("Grafika připravena");
         view = result;
         ready.hidden = false;
         status.textContent = "Potvrď, až budeš připraven.";
@@ -227,10 +271,9 @@ async function join(token) {
   try {
     if (online) {
       const { joinOnline } = await import("./online.js");
-      await joinOnline(current, token, description);
-      setTimeout(() => {
-        if (peer === current && channel.readyState !== "open") finish("Spojení se nezdařilo. Síť může vyžadovat TURN.");
-      }, 15000);
+      await joinOnline(current, token, description, log, progress);
+      if (peer === current && !player && channel.readyState !== "open")
+        deadline(15000, "Přímé spojení se nezdařilo do 15 s. Síť může vyžadovat TURN.");
       return;
     }
     const { id } = await post(host.origin + "/join", { token, offer: await description(current) });
@@ -249,6 +292,7 @@ async function join(token) {
     throw new Error("timeout");
   } catch (error) {
     if (peer === current && online) {
+      if (error.message === "timeout") log("Bez odpovědi zakladatele po 18 s", true);
       finish(error.message === "full" ? "Místnost je plná." :
         error.message === "signaling" ? "Online služba není dostupná." : "Místnost neodpovídá. Zkontroluj kód a verzi hry.");
       return;
@@ -288,12 +332,16 @@ if (online) {
   history.replaceState(null, "", location.pathname + location.search);
   try { ({roomCode} = await import("./online.js")); }
   catch {
+    log("Chyba načtení online modulu", true);
     finish("Online modul se nenačetl. Obnov stránku.");
     form.hidden = true;
     leave.focus();
   }
   if (roomCode) {
-    if (roomCode(code)) field.value = code;
+    if (roomCode(code)) {
+      field.value = code;
+      log("Pozvánka načtena. Čekám na potvrzení tlačítkem Připojit.");
+    } else log(code ? "Neplatný formát pozvánky" : "Čekám na zadání kódu", !!code);
     finish("Připoj se jen k lidem, kterým důvěřuješ. Zakladatel může vidět tvoji IP adresu.");
     if (field.value) form.querySelector("button").focus();
   }
