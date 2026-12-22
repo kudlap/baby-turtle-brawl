@@ -1,6 +1,6 @@
 // PeerServer wire protocol. Only authenticated SDP offers and answers go through the broker.
 // Change the namespace when the game's wire format becomes incompatible.
-const namespace = "btb1-";
+const namespace = "btb2-";
 const broker = "wss://0.peerjs.com/peerjs";
 const invite = "https://kudlap.github.io/baby-turtle-brawl/hra/lan-guest.html?online#";
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

@@ -1,3 +1,49 @@
+// The root line determines when a turtle steps in front of each row.
+const clumps = [
+  [.08,.32,.88], [.24,.57,1.1], [.38,.23,.70], [.49,.75,.9],
+  [.63,.39,.86], [.81,.20,1.04], [.92,.58,.75], [.76,.83,1.14], [.12,.81,.76],
+];
+
+function plant(world, [u, v, scale], index) {
+  const rows = [
+    [-16, 69, "#356449", "#729d55"],
+    [ -5, 53, "#477942", "#92b955"],
+    [  6, 39, "#56883b", "#afc959"],
+    [ 16, 25, "#67943d", "#cddd69"],
+  ].map(([offset, height, shade, sun], depth) => {
+    const row = document.createElement("div");
+    row.className = "grass";
+    row.style.left = u * 100 + "%";
+    row.style.top = `calc(${v * 100}% + ${offset * scale}px)`;
+    row.style.width = 124 * scale + "px";
+    row.style.setProperty("--wind", (2.5 + depth * .9) + "deg");
+    row.style.animationDuration = (3.3 - depth * .36) + "s";
+    row.style.animationDelay = -(index * .63 + depth * .29) + "s";
+    row.setAttribute("aria-hidden", "true");
+    const groups = [[], []];
+    for (let i = 0; i < 16; i++) {
+      const t = (i - 7.5) / 7.5;
+      const seed = index * 149 + depth * 73 + i * 41;
+      const x = t * (31 - Math.abs(depth - 1.5) * 5) + 2 * Math.sin(seed);
+      const h = Math.round(height * (1 - .39 * t*t + .16 * Math.cos(seed*2)));
+      const lean = Math.round(25 * t + 13 * Math.sin(seed*3));
+      const bend = Math.round(lean * .35 + 5 * Math.cos(seed));
+      const w = 2.2 + .75 * Math.cos(seed*4);
+      const base = 86 - 5 * t*t + 1.7 * Math.sin(seed);
+      const edge = `Q${bend + w} ${-h*.67} ${lean} ${-h}`;
+      groups[+(t>0)].push(`<g transform="translate(${62+x} ${base})">
+        <path d="M${w} 0 ${edge} Q${bend-w} ${-h*.68} ${-w} 0 Q0 3 ${w} 0" fill="${shade}" stroke="#395d32" stroke-width=".85" stroke-linejoin="round"/>
+        <path d="M${w-.4} 0 ${edge} Q${bend} ${-h*.68} 0 0Z" fill="${sun}" opacity="${.71+.28*Math.sin(seed)}"/>
+      </g>`);
+    }
+    const shadow = depth ? "" : '<ellipse cx="62" cy="104" rx="45" ry="17" fill="#43551c" opacity=".14"/>';
+    row.innerHTML = `<svg viewBox="0 0 124 90">${shadow}<g class="left">${groups[0].join("")}</g><g class="right">${groups[1].join("")}</g></svg>`;
+    world.append(row);
+    return { row, offset: offset * scale };
+  });
+  return { u, v, rows };
+}
+
 const regions = [
   [.15, .27, .16], [.29, .16, .08], [.11, .60, .12], [.23, .79, .19],
   [.43, .86, .08], [.53, .13, .12], [.75, .19, .14], [.91, .30, .11],
@@ -82,6 +128,7 @@ export function createArenaWallpaper(canvases) {
   const layers = Array.from(canvases, canvas => ({
     canvas, ctx: canvas.getContext("2d"),
   }));
+  const grass = clumps.map((spec, i) => plant(canvases[0].parentNode, spec, i));
   let shapes = [];
   let prism = { x: .79, y: .74, radius: .155 };
   let width = 0;
@@ -111,6 +158,30 @@ export function createArenaWallpaper(canvases) {
   }
 
   return {
+    rustle(sprites, reduced) {
+      for (const {u,v,rows} of grass) {
+        for (const bladeRow of rows) {
+          const {row,offset} = bladeRow;
+          let pressure = 0, behind = false;
+          for (const sprite of sprites) {
+            const dx = u * width - sprite.x;
+            const dy = v * height + offset - sprite.y - sprite.size * .30;
+            if (Math.abs(dx) > 105 || Math.abs(dy) > 150) continue;
+            if (dy < (reduced ? 38 : 0)) behind = true;
+            if (!reduced) pressure = Math.max(pressure, 1 - Math.hypot(dx / 84, dy / 73));
+          }
+          if (behind !== bladeRow.behind) {
+            row.style.zIndex = behind ? "0" : "1";
+            bladeRow.behind = behind;
+          }
+          const angle = Math.round(pressure * 39);
+          if (angle !== bladeRow.angle) {
+            row.style.setProperty("--part", angle + "deg");
+            bladeRow.angle = angle;
+          }
+        }
+      }
+    },
     resize(nextWidth, nextHeight) {
       width = nextWidth;
       height = nextHeight;

@@ -7,11 +7,15 @@ import { createPortalVfx } from "./portal-vfx.js";
 import { createPistolShots } from "./pistol-shots.js";
 import { weapons } from "./weapons.js";
 
-async function image(src) {
+// The invitation server shuts down at kickoff. Keep weapon art for this
+// guest document even if the browser evicts the decoded images before play.
+async function preloadWeapon(weapon) {
+  const response = await fetch(weapon.image);
+  if (!response.ok) throw new Error("Chybí obrázek zbraně.");
   const img = new Image();
-  img.src = src;
+  img.src = URL.createObjectURL(await response.blob());
   await img.decode();
-  return img;
+  weapon.image = img.src;
 }
 
 export async function createView(choose) {
@@ -33,7 +37,7 @@ export async function createView(choose) {
   const [renderer, shots] = await Promise.all([
     createRenderer(canvas, manifest, fail, 9),
     createPistolShots(document.querySelector("#pistol-shots")),
-    ...weapons.map(w => image(w.image)),
+    ...weapons.map(preloadWeapon),
   ]);
   const actors = new Map();
   const names = new Map();
@@ -66,9 +70,13 @@ export async function createView(choose) {
       const weapon = id === me ? weapons.find(w => w.id === packet.inventory[0]) :
         tip && weapons.find(w => w.tip === tip[0]);
       Object.assign(f, { hp, kos, taken, weapon });
-      if (id === me) f.ammo = new Map(packet.inventory[1]);
+      if (id === me) {
+        f.ammo = new Map(packet.inventory[1]);
+        perks.show(f, packet.inventory[2]);
+      }
       f.updateCard();
       f.pips.textContent = hp ? "•" : "";
+      f.halo(hp ? null : sprites.find(s => s.id === id));
       const sprite = marked && sprites.find(s => s.id === id);
       if (sprite) setOverlay(f, sprite, tip && [Math.cos(tip[3]), Math.sin(tip[3])], tip?.slice(1), size);
       else f.marker.hidden = f.tip.hidden = true;
@@ -82,6 +90,7 @@ export async function createView(choose) {
       if (kind === "destination") portal.destination(args[0], args[1], reduced.matches, args[3]);
       if (kind === "preview") portal.preview(args[0], args[1], reduced.matches);
     }
+    wallpaper.rustle(sprites, reduced.matches);
     renderer.draw(sprites, width, height);
     status.hidden = true;
   }

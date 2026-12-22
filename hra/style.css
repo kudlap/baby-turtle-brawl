@@ -315,63 +315,41 @@ canvas:focus-visible { outline: none; }
 #pistol-shots { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 #pistol-shots img, #pistol-shots span { position: absolute; top: 0; left: 0; }
 #arena-perks { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
-.perk-pickup, .perk-indicator, .perk-swap-flash {
+
+.perk-pickup, .perk-swap-flash {
   position: absolute;
   transform: translate(-50%, -50%);
 }
+[data-mode="mirror"] { --gem: #166c61; --shine: #52d8aa; }
+[data-mode="wrap"] { --gem: #98400d; --shine: #ffb738; }
+[data-mode="swap"] { --gem: #663584; --shine: #cb8fed; }
 .perk-pickup {
-  width: 52px;
-  height: 52px;
-  filter: drop-shadow(0 3px 2px #6e44153b);
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  border-radius: 50%;
+  color: #fffce5;
+  border: 2px solid #493729;
+  background: radial-gradient(circle at 38% 0%, var(--shine), var(--gem) 72%);
+  box-shadow: inset 0 0 0 2px #fff3bd, 0 3px var(--gem), 0 6px 4px #46382555;
   animation: perk-ready 1.2s ease-in-out infinite alternate;
 }
-.perk-pickup svg { display: block; width: 100%; height: 100%; }
-.perk-indicator {
-  display: grid;
-  grid-template-columns: repeat(3, 38px);
-  text-align: center;
-  font: 700 12px/1.2 system-ui;
-  color: #fff3da;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 6px;
-  background: #433123e6;
-}
-.perk-mode {
-  position: absolute;
-  top: 12px;
-  left: 50%;
+.perk-pickup svg, .perk-swap-flash svg { width: 29px; height: 23px; }
+.perk-swap-flash { display: grid; place-items: center; background: #f9ecff; }
+.personal-perk {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 7px;
-  transform: translateX(-50%);
-  border: 1px solid #fff3da88;
-  border-radius: 6px;
-  background: #276362;
-  color: #fff3da;
-  font: 650 12px/1.1 system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
+  padding: 5px 8px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: white;
+  background: var(--gem);
+  border-radius: 7px;
 }
-.perk-indicator b { grid-column: 1 / -1; padding-bottom: 1px; }
-.perk-mode b { display: flex; align-items: center; gap: 5px; }
-.perk-mode svg, .perk-icon svg, .perk-swap-flash svg { width: 30px; height: 23px; }
-.perk-swap-flash { display: grid; place-items: center; background: #f9ecff; }
-.perk-mode[data-mode="wrap"] { background: #845820; }
-.perk-icon {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 30px;
-  border: 1px solid #eedcbb8c;
-  border-radius: 4px;
-  color: #fff0da;
-  opacity: .48;
-  font: 750 17px/1 system-ui, sans-serif;
-}
-.perk-icon.active { opacity: 1; border-color: white; box-shadow: 0 0 0 1px #fff3bb; background: #276362; color: #edfff8; }
-.perk-icon.wrap.active { background: #845820; color: #fff1bb; }
-.perk-icon.swap.active { background: #64437c; color: #fff0ff; }
+.personal-perk svg { width: 23px; height: 18px; }
+.perk-pickup[hidden], .personal-perk[hidden] { display: none; }
 .perk-swap-flash, .edge-pulse {
   width: 42px;
   height: 42px;
@@ -385,8 +363,6 @@ canvas:focus-visible { outline: none; }
 }
 .edge-pulse.mirror { border-color: #235d59; box-shadow: inset 0 0 0 3px #a1e5d3; }
 .edge-pulse.wrap { border-color: #85501f; box-shadow: inset 0 0 0 3px #ffd78b; }
-.edge-powered.mirror { filter: drop-shadow(0 0 3px #3ab8a3); }
-.edge-powered.wrap { filter: drop-shadow(0 0 3px #e99e33); }
 @keyframes perk-flash {
   from { transform: translate(-50%, -50%) scale(.55); opacity: .93; }
   to { transform: translate(-50%, -50%) scale(1.38); opacity: 0; }
@@ -520,11 +496,42 @@ canvas:focus-visible { outline: none; }
   border-radius: 44% 50% 50% 44%;
   background: radial-gradient(ellipse at 68% 47%, #173c48 0 20%, #8be2e4 26% 48%, #41899a 72%);
 }
-.impact-burst { animation: impact-burst 260ms ease-out both; }
-@keyframes impact-burst {
-  0% { transform: translate(-50%, -50%) scale(.35) rotate(-12deg); opacity: .8; }
-  32% { transform: translate(-50%, -50%) scale(1.05); opacity: 1; }
-  100% { transform: translate(-50%, -50%) scale(1.2) rotate(9deg); opacity: 0; }
+.ko-halo {
+  position: absolute;
+  aspect-ratio: 3.5;
+  border: 3px solid #ffc32e;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #885619, inset 0 0 0 1px #885619, 0 0 9px #fff3a0;
+  transform: translate(-50%, -50%) rotate(-12deg);
+}
+.impact-burst { animation: impact-burst 540ms both; transform: translate(-50%, -50%); }
+.impact-burst svg { display: block; width: 100%; animation: impact-pop 320ms ease-out both; }
+.impact-burst i {
+  position: absolute;
+  left: 42%;
+  top: 42%;
+  width: 16%;
+  height: 16%;
+  background: #ffba26;
+  clip-path: polygon(50% 0,62% 34%,100% 38%,71% 63%,80% 100%,50% 79%,20% 100%,29% 63%,0 38%,38% 34%);
+  animation: impact-stars 530ms ease-out both;
+}
+.impact-burst i:nth-child(even) { background: #fffce5; }
+@keyframes impact-stars {
+  from { transform: rotate(var(--angle)) translateY(-45%) scale(.3); }
+  60% { opacity: 1; }
+  to { transform: rotate(var(--angle)) translateY(var(--reach)) rotate(150deg); opacity: 0; }
+}
+@keyframes impact-burst { 80% { opacity: 1; } to { opacity: 0; } }
+@keyframes impact-pop {
+  from { transform: scale(.2) rotate(-18deg); }
+  40% { transform: scale(1.05); opacity: 1; }
+  to { transform: scale(.86) rotate(14deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .impact-burst i { display: none; }
+  .impact-burst svg { animation: none; }
+  .impact-burst { animation-duration: 140ms; }
 }
 .arena-hud {
   position: absolute;
@@ -701,5 +708,26 @@ canvas:focus-visible { outline: none; }
   .perk-pickup { animation: none; }
 }
 
-
-
+.grass {
+  position: absolute;
+  pointer-events: none;
+  transform-origin: 50% 95%;
+  transform: translate(-50%, -95%);
+}
+.grass svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  transform-origin: 50% 95%;
+  animation: breeze ease-in-out infinite alternate;
+  animation-duration: inherit;
+  animation-delay: inherit;
+}
+.grass svg > g {
+  transform-origin: 50% 95%;
+  transition: transform 110ms ease-out;
+}
+.grass .left { transform: rotate(calc(-1 * var(--part, 0deg))); }
+.grass .right { transform: rotate(var(--part, 0deg)); }
+@keyframes breeze { from { transform: rotate(calc(-1 * var(--wind))); } to { transform: rotate(var(--wind)); } }
+@media (prefers-reduced-motion: reduce) { .grass svg { animation: none; } }

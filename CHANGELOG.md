@@ -1,5 +1,14 @@
 # Co je nového
 
+## Web a zdroje po 0.3.0
+
+- Celé přezdívky hráčů a botů v aréně i ve skóre.
+- Tři samostatné osobní bonusy na 30 sekund s odpočtem u inventáře. Výměnu spustí úskok.
+- Devět průchozích trsů trávy se čtyřmi řadami stébel.
+- Nový zásah s hvězdičkami, pádem na krunýř a svatozáří. Doba návratu zůstala 1,05 sekundy.
+- Opraveno načítání ikon zbraní po spuštění zápasu přes přímou LAN pozvánku.
+- Pro síťový zápas potřebují všichni stejnou novou verzi.
+
 ## 0.3.0
 
 - V nabídce **Multiplayer** si vybereš LAN nebo Online. Přes internet se spojíš kódem či odkazem bez registrace, i mezi prohlížečem a instalací pro Windows.

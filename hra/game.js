@@ -253,7 +253,7 @@ function swapFighters(fighter) {
   const target = targets[Math.floor(Math.random() * targets.length)];
   if (!target) {
     perks.flash(fighter, false);
-    return;
+    return false;
   }
   const { x, y } = fighter;
   Object.assign(fighter, { x: target.x, y: target.y });
@@ -262,6 +262,7 @@ function swapFighters(fighter) {
     Object.assign(actor, { vx: 0, vy: 0, dash: null, dashRequested: false, lastSprite: null });
     perks.flash(actor, true);
   }
+  return true;
 }
 
 function releaseMove(key, now) {
@@ -381,7 +382,7 @@ function advancePads(now) {
 function pressTrigger(fighter, input) {
   if (!playing || pause.open || !fighter.hp || portal.contains(fighter) || fighter.triggers.has(input)) return;
   const now = gameTime();
-  if (perks.select(fighter, now) || !fighter.weapon) return;
+  if (!fighter.weapon) return;
   fighter.triggers.add(input);
   fighter.fireQueue = fighter.fireQueue.filter(until => until > now);
   if (fighter.fireQueue.length < 2) fighter.fireQueue.push(now + shotBuffer);
@@ -428,7 +429,6 @@ function spawn(fighter, point, now) {
     respawnAt: 0, canFireAt: now + (fighter.keys ? 0 : 800),
     decisionAt: 0, plan: { dx: 0, dy: 0, fire: false }, focus: null, fireAt: null,
     lastSprite: null, aimSnapshot: null,
-    perkChoice: null,
   });
   fighter.triggers.clear();
   if (!fighter.keys) fighter.evade = createNpcEvasion();
@@ -446,6 +446,7 @@ function advanceFighter(fighter, delta, dx, dy, now, aim, pace = fighter.speed) 
   if (fighter.dashRequested) {
     fighter.dashRequested = false;
     if (now >= fighter.dashReadyAt && now >= fighter.stunnedUntil) {
+      if (perks.trySwap(fighter, now)) return;
       const [ax, ay] = aimVector(fighter.direction);
       const hasDirection = Boolean(dx || dy);
       fighter.dash = { dx: hasDirection ? dx : -ax, dy: hasDirection ? dy : -ay, until: now + 130 };
@@ -551,6 +552,7 @@ function registerHits(shot, x, y, nextX, nextY, padding, showImpact) {
   }
   if (!hit) return false;
   victim.hp = 0;
+  victim.knock = Math.sign(shot.vx) || 1;
   victim.pips.textContent = "";
   victim.dash = null;
   victim.respawnAt = now + respawnDelay;
@@ -702,7 +704,7 @@ async function start() {
       }
       if (fire) {
         fighter.fireQueue.shift();
-        shots.fire(direction, ...point, size, weapon.projectile, fighter, {}, perks.shotMode(now));
+        shots.fire(direction, ...point, size, weapon.projectile, fighter, {}, perks.shotMode(fighter, now));
         fighter.fired = true;
         fighter.repeatAt = now + (weapon.cooldown || 189);
         fighter.nextShot.set(weapon.id, now + Math.max(weapon.cooldown, fighter.keys ? 0 : 850));
@@ -718,6 +720,21 @@ async function start() {
       }
     }
     return sprite;
+  }
+
+  function knockout(f, now) {
+    const t = clamp(1 - (f.respawnAt - now) / respawnDelay, 0, 1);
+    const reduced = reducedMotion.matches;
+    const ghost = Math.max(0, (t - .63) / .37);
+    const name = reduced ? generatedClipName(f) : "knockout";
+    const frame = reduced ? manifest.idleFrames[name] : Math.min(23, Math.floor(t * 24));
+    return {
+      id: f.id, name, frame, size, stretch: 1, sway: 0,
+      x: f.x + (reduced ? 0 : f.knock * size * .12 * Math.min(1, t * 3)),
+      y: f.y - (reduced ? 0 : size * .22 * ghost * ghost),
+      flash: reduced ? 0 : Math.max(0, .9 - 6*t) + ghost * .65,
+      opacity: 1 - (reduced ? t : ghost ** 1.6),
+    };
   }
 
   function update(timestamp) {
@@ -773,11 +790,19 @@ async function start() {
     }
 
     portal.update(now, live, reducedMotion.matches);
-    perks.update(now, live, width, height, size, portal.entrancePoint());
+    perks.update(now, fighters, width, height, portal.entrancePoint());
     shots.draw(delta, width, height);
     const sprites = [];
     for (const fighter of fighters) {
-      if (fighter.hp && !portal.contains(fighter)) {
+      if (!fighter.hp) {
+        fighter.marker.hidden = fighter.tip.hidden = true;
+        const ghost = knockout(fighter, now);
+        sprites.push(ghost);
+        fighter.halo(ghost);
+        continue;
+      }
+      fighter.halo(null);
+      if (!portal.contains(fighter)) {
         const sprite = actorSprite(fighter, now);
         fighter.lastSprite = sprite;
         sprites.push(sprite);
@@ -797,6 +822,7 @@ async function start() {
       const point = muzzle ? muzzlePoint(sprite.x, sprite.y, size, sprite.stretch, sprite.sway, muzzle, manifest.cell) : null;
       setOverlay(fighter, sprite, aim, point, size);
     }
+    wallpaper.rustle(sprites, reducedMotion.matches);
     renderer.draw(sprites.sort((a, b) => a.y - b.y), width, height);
     if (lan.due(timestamp)) {
       lan.frame({

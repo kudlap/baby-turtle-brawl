@@ -382,7 +382,7 @@ export function createLan(start, input, setPaused, disconnected) {
         const player = humans.find(f => f.remote === id);
         if (!player) continue;
         // The shared snapshot never includes inventories. Append only this peer's loadout.
-        const stock = JSON.stringify([player.weapon?.id, [...player.ammo]]);
+        const stock = JSON.stringify([player.weapon?.id, [...player.ammo], player.perkStatus]);
         updates.send(`[${packet},${stock}]`);
       }
     },

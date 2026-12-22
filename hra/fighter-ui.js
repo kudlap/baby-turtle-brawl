@@ -1,4 +1,4 @@
-import { addBotIcon, shortName } from "./player-names.js";
+import { addBotIcon } from "./player-names.js";
 import { weapons } from "./weapons.js";
 
 const canvas = document.querySelector("#game");
@@ -6,7 +6,7 @@ const overlays = document.querySelector("#fighter-overlays");
 const scoreStrip = document.querySelector("#arena-scores");
 
 function label(node, id, name) {
-  node.textContent = shortName(name);
+  node.textContent = name;
   node.title = name;
   if (!id.startsWith("AI")) return;
   addBotIcon(node);
@@ -28,6 +28,18 @@ export function createFighter(id, keys, speed, { local = !!keys, choose, name = 
   overlays.append(marker, tip);
   const fighter = { id, name, keys, speed, marker, pips, tip, kos: 0, taken: 0,
     triggers: new Set(), fireQueue: [], x: 0, y: 0 };
+  const halo = document.createElement("span");
+  halo.className = "ko-halo";
+  halo.hidden = true;
+  overlays.append(halo);
+  fighter.halo = sprite => {
+    halo.hidden = !sprite || sprite.opacity >= .999;
+    if (halo.hidden) return;
+    halo.style.left = sprite.x + "px";
+    halo.style.top = sprite.y - sprite.size * .45 + "px";
+    halo.style.width = sprite.size * .35 + "px";
+    halo.style.opacity = Math.min(1, sprite.opacity * 2);
+  };
   fighter.updateCard = createCard(fighter, local, choose);
   return fighter;
 }
@@ -58,6 +70,10 @@ function createCard(fighter, local, choose) {
       card.classList.toggle("down", !fighter.hp);
     };
   }
+  fighter.badge = document.createElement("span");
+  fighter.badge.className = "personal-perk";
+  fighter.badge.hidden = true;
+  card.append(fighter.badge);
   const slots = weapons.map(weapon => {
     const slot = document.createElement("button");
     const icon = new Image();
@@ -105,7 +121,7 @@ function createCard(fighter, local, choose) {
 
 export function setOverlay(fighter, sprite, aim, point, size) {
   fighter.marker.hidden = false;
-  fighter.marker.style.left = `${sprite.x}px`;
+  fighter.marker.style.left = `clamp(72px, ${sprite.x}px, 100% - 72px)`;
   fighter.marker.style.top = `${Math.max(20, sprite.y - size * .5)}px`;
   const paintedBubbleTip = fighter.weapon?.id === "bubble" && sprite.name.endsWith("-generated");
   fighter.tip.hidden = paintedBubbleTip || !fighter.weapon?.tip || !point || !aim;

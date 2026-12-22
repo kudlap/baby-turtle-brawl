@@ -18,166 +18,102 @@ function drawIcon(element, effect) {
   element.title = effect.label;
 }
 
-const choiceTime = 350;
-const choiceRounds = 2;
-const modeTime = 30000;
-
 function place(element, x, y) {
   element.style.left = `${x}px`;
   element.style.top = `${y}px`;
 }
 
-export function createArenaPerks(layer, pickupPositions, swapFighters) {
-  const pickup = document.createElement("span");
-  pickup.className = "perk-pickup";
-  pickup.title = "Bonus · Odraz, průlet nebo výměna";
-  pickup.innerHTML = `<svg viewBox="0 0 56 56" role="img" aria-label="Bonus">
-    <defs>
-      <linearGradient id="bonus-gold" x2=".35" y2="1">
-        <stop stop-color="#fff5a6"/><stop offset=".52" stop-color="#ffd24a"/>
-        <stop offset="1" stop-color="#ed8a24"/>
-      </linearGradient>
-    </defs>
-    <path d="M25 7Q28 1 31 7L36 17 48 19Q54 20 50 25L41 34 43 46Q44 52 38 49L28 43 18 49Q12 52 13 46L15 34 6 25Q2 20 8 19L20 17Z" transform="translate(0 2)" fill="#b85d19" stroke="#653419" stroke-width="3"/>
-    <path d="M25 7Q28 1 31 7L36 17 48 19Q54 20 50 25L41 34 43 46Q44 52 38 49L28 43 18 49Q12 52 13 46L15 34 6 25Q2 20 8 19L20 17Z" fill="url(#bonus-gold)" stroke="#703a17" stroke-width="2"/>
-    <path d="M10 22L22 20 28 9" fill="none" stroke="#fffac6" stroke-width="2.4" stroke-linecap="round"/>
-    <path d="M22 24C22 16 35 16 35 24 35 29 28 28 28 32" fill="none" stroke="#472454" stroke-width="4.6" stroke-linecap="round"/>
-    <circle cx="28" cy="38" r="2.6" fill="#472454"/>
-    <path d="M44 3L46 8 51 10 46 12 44 17 42 12 37 10 42 8Z" fill="#fff9cd" stroke="#98561a"/>
-  </svg>`;
-  pickup.hidden = true;
-  const notice = document.createElement("span");
-  notice.className = "perk-mode";
-  notice.hidden = true;
-  const modeIcon = document.createElement("b");
-  const remaining = document.createElement("span");
-  notice.append(modeIcon, remaining);
-  layer.append(pickup, notice);
-  const indicators = new Map();
-  let spot;
-  let mode;
-  let nextSpawn = Infinity;
+export function createArenaPerks(layer, pickupPositionsForWeapons, swapFighters) {
+  const slots = effects.map(effect => {
+    const node = document.createElement("span");
+    node.className = "perk-pickup";
+    node.dataset.mode = effect.id;
+    drawIcon(node, effect);
+    node.hidden = true;
+    layer.append(node);
+    return { effect, node, ready: Infinity };
+  });
+  const active = new Map();
+  const pickupPositions = () => slots.flatMap(slot => slot.point ? [slot.point] : []);
+
+  function move(slot, point) {
+    slot.point = point;
+    slot.node.hidden = !point;
+    if (point) place(slot.node, point.x, point.y);
+  }
 
   function reset(now) {
-    spot = null;
-    mode = null;
-    nextSpawn = now + 2400;
-    pickup.hidden = true;
-    notice.hidden = true;
-    layer.replaceChildren(pickup, notice);
-    indicators.clear();
+    active.clear();
+    layer.replaceChildren(...slots.map(s => s.node));
     flashes.clear();
+    lastFlash = 0;
+    for (const slot of slots) {
+      move(slot, null);
+      slot.ready = now + 1200;
+    }
   }
 
   function collect(fighter, fromX, fromY, now, size) {
-    if (!fighter.keys || fighter.perkChoice || mode || !spot ||
-        !firstContact(fromX, fromY, fighter.x, fighter.y, spot, size * .29)) return;
-    fighter.perkChoice = { step: 0, shownAt: null };
-    fighter.fireQueue.length = 0;
-    fighter.triggers.clear();
-    spot = null;
-    pickup.hidden = true;
-    nextSpawn = now + 6800;
-  }
-
-  function activate(fighter, effect, now) {
-    fighter.perkChoice = null;
-    if (mode && now < mode.until) return;
-    if (effect.id === "swap") {
-      swapFighters(fighter);
-      return;
+    if (!fighter.keys || active.get(fighter)?.until > now) return;
+    for (const slot of slots) {
+      if (!slot.point || !firstContact(fromX, fromY, fighter.x, fighter.y, slot.point, size * .29)) continue;
+      active.set(fighter, { id: slot.effect.id, until: now + 30000, swapAt: now });
+      move(slot, null);
+      slot.ready = now + 6800;
+      break;
     }
-    mode = { effect, until: now + modeTime };
-    nextSpawn = mode.until + 650;
-    showMode(effect);
   }
 
-  function showMode(effect) {
-    notice.dataset.mode = effect.id;
-    notice.title = effect.label;
-    drawIcon(modeIcon, effect);
-    modeIcon.append(effect.label);
-    remaining.textContent = "30 s";
-    notice.hidden = false;
-  }
-
-  function select(fighter, now) {
-    if (!fighter.perkChoice) return false;
-    activate(fighter, effects[fighter.perkChoice.step % effects.length], now);
+  function trySwap(fighter, now) {
+    const perk = active.get(fighter);
+    if (perk?.id !== "swap" || now >= perk.until || now < perk.swapAt || !swapFighters(fighter)) return false;
+    perk.swapAt = now + 5000;
+    fighter.dashReadyAt = now + 900;
     return true;
   }
 
-  function update(now, fighters, width, height, size, portal) {
-    if (mode && now >= mode.until) {
-      mode = null;
-      notice.hidden = true;
-    } else if (mode) {
-      const time = `${Math.ceil((mode.until - now) / 1000)} s`;
-      if (remaining.textContent !== time) remaining.textContent = time;
-    }
-
-    if (!mode && !spot && now >= nextSpawn) {
-      const obstacles = [...fighters, ...pickupPositions()];
-      if (portal) obstacles.push(portal);
-      let minimumGap = 0;
-      for (let i = 0; i < 16; i++) {
-        const x = width * (.12 + Math.random() * .76);
-        const y = height * (.20 + Math.random() * .63);
-        const gap = Math.min(...obstacles.map(item => Math.hypot(x - item.x, y - item.y)));
-        if (gap > minimumGap) {
-          spot = { x, y };
-          minimumGap = gap;
-        }
-      }
-      if (spot) {
-        place(pickup, spot.x, spot.y);
-        pickup.hidden = false;
-      }
-    }
-
-    for (const indicator of indicators.values()) indicator.hidden = true;
-    for (const fighter of fighters) {
-      const choice = fighter.perkChoice;
-      if (!choice) continue;
-      choice.shownAt ??= now;
-      if (now - choice.shownAt >= choiceTime) {
-        choice.step++;
-        choice.shownAt = now;
-        if (choice.step === effects.length * choiceRounds) {
-          activate(fighter, effects[Math.floor(Math.random() * effects.length)], now);
-          continue;
-        }
-      }
-      const selected = effects[choice.step % effects.length];
-      const above = fighter.y - size * .57;
-      const underHud = fighter.x < 185 || Math.abs(fighter.x - width / 2) < 140;
-      showChoice(fighter.id, selected, fighter.x, above < (underHud ? 78 : 32) ? fighter.y + size * .58 : above);
-    }
+  function shotMode(fighter, now) {
+    const perk = active.get(fighter);
+    if (perk && now < perk.until && perk.id !== "swap") return perk.id;
   }
 
-  function showChoice(id, selected, x, y) {
-    let indicator = indicators.get(id);
-    if (!indicator) {
-      indicator = document.createElement("div");
-      indicator.className = "perk-indicator";
-      for (const effect of effects) {
-        const icon = document.createElement("span");
-        icon.className = `perk-icon ${effect.id}`;
-        drawIcon(icon, effect);
-        indicator.append(icon);
+  function show(fighter, status) {
+    const node = fighter.badge;
+    if (!node) return;
+    const effect = effects.find(item => item.id === status?.[0]);
+    node.hidden = !effect;
+    if (!effect) return;
+    if (node.dataset.mode !== effect.id) {
+      node.dataset.mode = effect.id;
+      drawIcon(node, effect);
+      node.append(document.createElement("span"));
+    }
+    const label = effect.id === "swap" ? (status[2] ? "Výměna za " + status[2] + " s" : "Výměna úskokem") : effect.label;
+    const text = label + " · " + status[1] + " s";
+    if (node.lastChild.textContent !== text) node.lastChild.textContent = text;
+  }
+
+  function update(now, fighters, width, height, portal) {
+    for (const f of fighters) {
+      const perk = active.get(f);
+      if (perk && now >= perk.until) active.delete(f);
+      f.perkStatus = active.has(f) ? [perk.id, Math.ceil((perk.until - now) / 1000),
+        Math.max(0, Math.ceil((perk.swapAt - now) / 1000))] : null;
+      show(f, f.perkStatus);
+    }
+    for (const slot of slots) {
+      if (slot.point || now < slot.ready) continue;
+      const obstacles = [...fighters, ...pickupPositions(), ...pickupPositionsForWeapons()];
+      if (portal) obstacles.push(portal);
+      let best = -1, point;
+      for (let i = 0; i < 32; i++) {
+        const x = width * (.09 + Math.random() * .82);
+        const y = height * (.18 + Math.random() * .61);
+        const gap = Math.min(...obstacles.map(o => Math.hypot(x - o.x, y - o.y)));
+        if (gap > best) { point = { x, y }; best = gap; }
       }
-      indicator.append(document.createElement("b"));
-      indicators.set(id, indicator);
-      layer.append(indicator);
+      move(slot, point);
     }
-    const label = indicator.lastElementChild;
-    if (label.textContent !== selected.label) label.textContent = selected.label;
-    place(indicator, x, y);
-    for (let i = 0; i < effects.length; i++) {
-      const icon = indicator.children[i];
-      icon.classList.toggle("active", effects[i] === selected);
-    }
-    indicator.hidden = false;
   }
 
   let flashId = 0;
@@ -194,35 +130,20 @@ export function createArenaPerks(layer, pickupPositions, swapFighters) {
     layer.append(effect);
   }
 
-  function shotMode(now) {
-    if (mode && now < mode.until) return mode.effect.id;
-  }
-
   function snapshot() {
-    const choices = [];
-    for (const [id, node] of indicators) {
-      if (!node.hidden) choices.push([id, [...node.children].indexOf(node.querySelector(".active")),
-        parseFloat(node.style.left), parseFloat(node.style.top)]);
-    }
-    return [spot, mode?.effect.id, remaining.textContent, choices, [...flashes.values()]];
+    return [slots.map(s => s.point ? [s.point.x, s.point.y] : null), [...flashes.values()]];
   }
   let lastFlash = 0;
-  function restore([star, modeId, time, choices, events]) {
-    pickup.hidden = !star;
-    if (star) place(pickup, star.x, star.y);
-    const effect = effects.find(item => item.id === modeId);
-    if (!effect) notice.hidden = true;
-    else {
-      if (notice.hidden || notice.dataset.mode !== modeId) showMode(effect);
-      if (remaining.textContent !== time) remaining.textContent = time;
-    }
-    for (const node of indicators.values()) node.hidden = true;
-    for (const [id, index, x, y] of choices) showChoice(id, effects[index], x, y);
+  function restore([positions, events]) {
+    slots.forEach((slot, i) => {
+      const p = positions[i];
+      if (p?.[0] !== slot.point?.x || p?.[1] !== slot.point?.y)
+        move(slot, p ? {x: p[0], y: p[1]} : null);
+    });
     for (const [id, x, y, success] of events) {
       if (id > lastFlash) flash({ x, y }, success);
       lastFlash = Math.max(lastFlash, id);
     }
   }
-
-  return { snapshot, restore, reset, collect, select, update, flash, shotMode, pickupPositions: () => spot ? [spot] : [] };
+  return { snapshot, restore, reset, collect, trySwap, update, show, flash, shotMode, pickupPositions };
 }

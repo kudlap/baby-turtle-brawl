@@ -8,7 +8,7 @@ V prohlížeči i ve Windows si můžeš zahrát na jednom počítači nebo pře
 
 ## Multiplayer
 
-**Online** propojí webovou a instalovanou hru od verze 0.3.0. Nikdo se nemusí registrovat.
+**Online** vyžaduje stejnou verzi hry u všech hráčů. S aktuálním webem se instalace 0.3.0 nespojí. Pro společnou hru otevřete web všichni. Nikdo se nemusí registrovat.
 
 1. Zvol **Multiplayer → Online → Založit místnost**. Nastav počet místních hráčů a botů a klikni na **Otevřít místnost**.
 2. Pošli spoluhráčům kód nebo použij **Kopírovat odkaz**. Host otevře odkaz a potvrdí připojení. Kód může zadat i přes **Multiplayer → Online → Připojit se**. Na pomlčce ani velikosti písmen nezáleží.
@@ -57,5 +57,17 @@ Posledně jmenovaný trvá na tom, že se nikam nehlásil.
 Jméno si můžeš změnit kliknutím na přezdívku. Tlačítkem **Vylosovat** svěříš svůj osud komisi pro pojmenování želv.
 
 Na jedné klávesnici můžou hrát dva současně. Další dva si přinesou ovladače nebo vlastní počítače. V případě nedostatku přátel lze přizvat až čtyři boty. Rozdíl bývá patrný zejména ve slovní zásobě.
+
+### Tráva a osobní bonusy
+
+Vylosovaná přezdívka zůstane celá i nad želvou. Trávou můžeš volně proběhnout. Po zásahu se želva překulí na krunýř a za 1,05 sekundy je zpět.
+
+Seber barevný žeton a na 30 sekund dostaneš jeho schopnost. Čas najdeš dole u svých zbraní. Bonus ti zůstane i po zásahu. Další můžeš sebrat, až první vyprší.
+
+- **Zelený Odraz** dovolí nové střele až pět odrazů od okraje. Pozor, může trefit i tebe.
+- **Oranžový Průlet** pošle střelu z protější strany zpět do arény.
+- **Fialová Výměna** při úskoku prohodí tvoji želvu s náhodným ozbrojeným soupeřem. Za pět sekund můžeš výměnu zopakovat. Mezitím uskakuješ normálně.
+
+Připojení soupeři tvoji kartu bonusu nevidí. Hráči u jedné obrazovky vidí všechny místní karty.
 
 [Co je nového](CHANGELOG.md) · [Nahlásit nežádoucí chování](https://github.com/kudlap/baby-turtle-brawl/issues/new)

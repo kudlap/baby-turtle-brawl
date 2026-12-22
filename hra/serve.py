@@ -101,7 +101,7 @@ def announce(current):
                         return
                     free = 0 if current["closed"] else current["limit"] - len(current["offers"])
                 if free:
-                    packet = f'BTB4 {port} {current["number"]} {free} {int(current["public"])}'
+                    packet = f'BTB5 {port} {current["number"]} {free} {int(current["public"])}'
                     sender.sendto(packet.encode("ascii"), (target, discovery_port))
                 time.sleep(.65)
     except OSError:
@@ -120,7 +120,7 @@ def discover():
                 packet, (address, _) = listener.recvfrom(128)
             except TimeoutError:
                 break
-            if not packet.startswith(b"BTB4 ") or len(found) >= 32:
+            if not packet.startswith(b"BTB5 ") or len(found) >= 32:
                 continue
             if not (test_loopback and address == "127.0.0.1") and not any(
                     ip_address(address) in net for net in private):
@@ -143,7 +143,7 @@ guest_files = {"/", "/lan-guest.js", "/match-setup.js", "/rtc.js", "/menu-keys.j
                "/webgpu-renderer.js", "/sprite-contact.js", "/arena-wallpaper.js", "/arena-objects.js",
                "/arena-perks.js", "/portal-vfx.js", "/pistol-shots.js", "/edge-shot.js", "/arena-npc.js",
                "/fighter-ui.js", "/weapons.js", "/style.css", "/menus.css", "/assets/animations.json",
-               "/assets/portal-contact.webp", "/assets/menu-turtle.webp", "/assets/impact-foundry.webp"}
+               "/assets/portal-contact.webp", "/assets/menu-turtle.webp"}
 manifest = json.loads((root / "assets/animations.json").read_text(encoding="utf-8"))
 guest_files.update("/assets/" + manifest.get("atlases", {}).get(key, key + ".webp")
                    for key in manifest["clips"])

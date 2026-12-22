@@ -53,10 +53,6 @@ export async function createPistolShots(layer, findHits) {
       return [direction, sprite];
     })
   ));
-  const burst = new Image();
-  burst.src = "assets/impact-foundry.webp";
-  await burst.decode();
-
   let sequence = 0;
   const effects = new Map();
   function transient(sprite, type, x, y, size = 0) {
@@ -64,14 +60,27 @@ export async function createPistolShots(layer, findHits) {
     effects.set(id, [id, type, x, y, size]);
     sprite.style.left = `${x}px`;
     sprite.style.top = `${y}px`;
-    sprite.addEventListener("animationend", () => { effects.delete(id); sprite.remove(); }, { once: true });
+    sprite.addEventListener("animationend", event => {
+      if (event.target !== sprite) return;
+      effects.delete(id);
+      sprite.remove();
+    });
     layer.append(sprite);
   }
   function showImpact({ x, y }, size) {
-    const sprite = burst.cloneNode();
+    const sprite = document.createElement("span");
     sprite.className = "impact-burst";
-    sprite.alt = "";
-    sprite.width = sprite.height = size;
+    sprite.style.width = sprite.style.height = Math.max(66, size) + "px";
+    sprite.innerHTML = `<svg viewBox="0 0 100 100">
+      <path d="M47 24 61 2 62 30 88 17 74 40 99 47 72 56 85 81 59 69 48 97 40 70 11 84 26 58 2 45 32 41 20 9Z" fill="#ffb434" stroke="#743918" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M44 40 55 24 57 42 74 38 62 52 73 66 53 60 46 78 40 58 23 54 39 48 34 31Z" fill="#fffadc"/>
+    </svg>`;
+    for (let i = 0; i < 7; i++) {
+      const spark = document.createElement("i");
+      spark.style.setProperty("--angle", i * 360 / 7 + "deg");
+      spark.style.setProperty("--reach", (i % 2 ? -490 : -350) + "%");
+      sprite.append(spark);
+    }
     transient(sprite, "impact", x, y, size);
   }
   function paintPulse(x, y, kind) {
@@ -117,12 +126,12 @@ export async function createPistolShots(layer, findHits) {
   const remote = new Map();
   let lastEffect = 0;
   function snapshot() {
-    return [shots.map(s => [s.id, s.type, s.x, s.y, s.size, s.distance, s.edgeMode,
+    return [shots.map(s => [s.id, s.type, s.x, s.y, s.size, s.distance,
       s.vx, s.vy, s.sprite.style.opacity]), [...effects.values()]];
   }
   function restore([active, events]) {
     const visible = new Set();
-    for (const [id, type, x, y, size, distance, edge, vx, vy, opacity] of active) {
+    for (const [id, type, x, y, size, distance, vx, vy, opacity] of active) {
       const projectile = weapons.find(w => w.id === type)?.projectile;
       if (!projectile) continue;
       visible.add(id);
@@ -132,7 +141,6 @@ export async function createPistolShots(layer, findHits) {
       if (!sprite) {
         sprite = projectile.className ? document.createElement("span") : sprites[direction].cloneNode();
         sprite.className = projectile.className ?? "";
-        if (edge === "wrap" || edge === "mirror") sprite.classList.add("edge-powered", edge);
         layer.append(sprite);
         remote.set(id, sprite);
       }
@@ -209,7 +217,6 @@ export async function createPistolShots(layer, findHits) {
           impactSize: size * projectile.impact,
         };
         if (edgeMode) {
-          sprite.classList.add("edge-powered", edgeMode);
           if (shot.hop) shot.onTravel = (old, x, y) => drawAcornDust(shot, old, x, y);
         }
         positionSprite(shot);
