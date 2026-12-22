@@ -139,7 +139,7 @@ def discover():
 
 # Direct invites can also load the renderer without an installation. Only
 # allow the client modules and artwork used by this game, never arbitrary paths.
-guest_files = {"/", "/lan-guest.js", "/match-setup.js", "/rtc.js", "/menu-keys.js", "/room.js", "/lan-view.js", "/player-names.js",
+guest_files = {"/", "/lan-guest.js", "/match-setup.js", "/rtc.js", "/menu-keys.js", "/room.js", "/lan-view.js", "/timing.js", "/player-names.js",
                "/webgpu-renderer.js", "/sprite-contact.js", "/arena-wallpaper.js", "/arena-objects.js",
                "/arena-perks.js", "/portal-vfx.js", "/pistol-shots.js", "/edge-shot.js", "/arena-npc.js",
                "/fighter-ui.js", "/weapons.js", "/style.css", "/menus.css", "/assets/animations.json",

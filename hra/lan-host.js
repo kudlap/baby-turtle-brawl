@@ -14,7 +14,7 @@ export function createLan(start, input, setPaused, disconnected) {
   const status = dialog.querySelector("[role=status]");
   let log, visitor = 0;
   const peers = new Map();
-  let room, timer, playing = false, capacity, frameId = 0, lastFrame = -Infinity;
+  let room, timer, playing = false, capacity, frameId = 0;
   async function call(op, data = {}) {
     if (!room?.code) return post("/lan", { op, host: room?.host, ...data });
     if (op === "close") room.close();
@@ -96,7 +96,6 @@ export function createLan(start, input, setPaused, disconnected) {
     playing = false;
     clearTimeout(timer);
     frameId = 0;
-    lastFrame = -Infinity;
     if (room) call("close").catch(() => {});
     room = null;
     const all = [...peers.values()];
@@ -389,13 +388,13 @@ export function createLan(start, input, setPaused, disconnected) {
     stop,
     scene(width, height, size, wallpaper) { broadcast({ width, height, size, wallpaper }); },
     pause(paused) { broadcast({ paused }); },
-    due(timestamp) {
-      if (!playing || timestamp - lastFrame < (online ? 32 : 15)) return false;
-      lastFrame = timestamp;
-      return true;
+    due(tick, remaining) {
+      // Send every other simulation tick online. During catch-up skip obsolete states.
+      const stride = online ? 2 : 1;
+      return playing && tick % stride === 0 && remaining < stride;
     },
     frame(state, humans) {
-      const packet = JSON.stringify({ seq: ++frameId, ...state }, (_, v) =>
+      const packet = JSON.stringify({ seq: ++frameId, stride: online ? 2 : 1, ...state }, (_, v) =>
         typeof v === "number" ? Math.round(v * 1000) / 1000 : v);
       for (const { id, updates } of peers.values()) {
         if (updates.readyState !== "open" || updates.bufferedAmount >= 16384) continue;

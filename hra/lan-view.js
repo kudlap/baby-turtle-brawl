@@ -1,3 +1,4 @@
+import { playbackQueue, interpolateActor, interpolateShots } from "./timing.js";
 import { createRenderer } from "./webgpu-renderer.js";
 import { createFighter, setOverlay } from "./fighter-ui.js";
 import { createArenaWallpaper } from "./arena-wallpaper.js";
@@ -42,20 +43,25 @@ export async function createView(choose) {
   const actors = new Map();
   const names = new Map();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let width, height, size, me, pending, sequence = 0, raf;
+  const queue = playbackQueue();
+  let width, height, size, me, sequence = 0, raf, paused = false;
+  function schedule() {
+    if (!paused && !raf && width && queue.length) raf = requestAnimationFrame(draw);
+  }
   function fit() {
     if (!width || !height) return;
     world.style.setProperty("--arena-scale", Math.min(arena.clientWidth / width, arena.clientHeight / height));
   }
   new ResizeObserver(fit).observe(arena);
 
-  function draw() {
+  function draw(timestamp) {
     raf = null;
-    if (!pending || !width) return;
-    const packet = pending;
-    pending = null;
-    const sprites = packet.sprites.map(([id, name, frame, x, y, size, stretch, sway, flash, opacity, clipY]) =>
-      ({id, name, frame, x, y, size, stretch, sway, flash, opacity: opacity ?? 1, clipY: clipY ?? undefined}));
+    if (paused || !width) return;
+    const sample = queue.sample(timestamp);
+    if (!sample) return;
+    const {packet, next, mix, more} = sample;
+    const sprites = packet.sprites.map(sprite => interpolateActor(sprite,
+      next?.sprites.find(s => s.id === sprite.id), mix, next ? next.tick - packet.tick : 0));
     if (sprites.length > 9 || sprites.some(s => !Object.hasOwn(manifest.clips, s.name))) {
       fail(new Error("Liší se verze grafiky. Aktualizuj hru na obou PC."));
       return;
@@ -78,12 +84,15 @@ export async function createView(choose) {
       f.pips.textContent = hp ? "•" : "";
       f.halo(hp ? null : sprites.find(s => s.id === id));
       const sprite = marked && sprites.find(s => s.id === id);
-      if (sprite) setOverlay(f, sprite, tip && [Math.cos(tip[3]), Math.sin(tip[3])], tip?.slice(1), size);
-      else f.marker.hidden = f.tip.hidden = true;
+      if (sprite) {
+        const base = packet.sprites.find(s => s.id === id);
+        const point = tip && [tip[1] + sprite.x - base.x, tip[2] + sprite.y - base.y];
+        setOverlay(f, sprite, tip && [Math.cos(tip[3]), Math.sin(tip[3])], point, size);
+      } else f.marker.hidden = f.tip.hidden = true;
     }
     pickups.restore(packet.pickups);
     perks.restore(packet.perks);
-    shots.restore(packet.shots);
+    shots.restore(interpolateShots(packet.shots, next?.shots, mix));
     portal.clear();
     for (const [kind, ...args] of packet.portal) {
       if (kind === "opening") portal.opening(...args.slice(0, 4), reduced.matches, args[5]);
@@ -91,12 +100,16 @@ export async function createView(choose) {
       if (kind === "preview") portal.preview(args[0], args[1], reduced.matches);
     }
     wallpaper.rustle(sprites, reduced.matches);
-    renderer.draw(sprites, width, height);
+    renderer.draw(sprites.sort((a, b) => a.y - b.y), width, height);
     status.hidden = true;
+    if (more) schedule();
   }
-  function pause(paused) {
+  function pause(value) {
+    paused = value;
     world.classList.toggle("paused", paused);
-
+    cancelAnimationFrame(raf);
+    raf = null;
+    queue.reset();
   }
   return {
     start(player, roster, botNames = []) {
@@ -122,23 +135,26 @@ export async function createView(choose) {
       portal.resize(width, height, size);
       renderer.resize(width, height);
       fit();
-      if (pending && !raf) raf = requestAnimationFrame(draw);
+      schedule();
     },
     receive([packet, inventory]) {
-      if (!Number.isSafeInteger(packet.seq) || packet.seq <= sequence) return;
+      if (paused || !Number.isSafeInteger(packet.seq) || packet.seq <= sequence) return;
       if (!Array.isArray(inventory) || !Array.isArray(packet.actors) || packet.actors.length > 8 ||
           packet.actors.some(row => !Array.isArray(row) || !names.has(row[0])) ||
           !Array.isArray(packet.sprites) || packet.sprites.length > 9 ||
           !Array.isArray(packet.portal)) throw new Error("Neplatný snímek.");
       sequence = packet.seq;
       packet.inventory = inventory;
-      pending = packet;
-      if (!raf && width) raf = requestAnimationFrame(draw);
+      packet.sprites = packet.sprites.map(([id, name, frame, x, y, size, stretch, sway, flash, opacity, clipY]) =>
+        ({id, name, frame, x, y, size, stretch, sway, flash, opacity: opacity ?? 1, clipY: clipY ?? undefined}));
+      queue.push(packet, performance.now());
+      schedule();
     },
     pause,
     stop() {
       cancelAnimationFrame(raf);
-      raf = pending = width = null;
+      raf = width = null;
+      queue.reset();
       sequence = 0;
       actors.clear();
       scores.replaceChildren();

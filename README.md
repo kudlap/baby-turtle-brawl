@@ -14,6 +14,8 @@ V prohlížeči i ve Windows si můžeš zahrát na jednom počítači nebo pře
 2. Pošli spoluhráčům kód nebo použij **Kopírovat odkaz**. Host otevře odkaz a potvrdí připojení. Kód může zadat i přes **Multiplayer → Online → Připojit se**. Na pomlčce ani velikosti písmen nezáleží.
 3. V čekárně si každý upraví jméno a ovládání. Hosté zvolí **Jsem připraven**, zakladatel pak **Spustit zápas**. Celkem mohou hrát čtyři lidé a až čtyři boti. Klávesa **P** pozastaví hru všem.
 
+Zakladatel počítá svět v pevných krocích 60× za sekundu. Přes internet posílá 30 stavů za sekundu, přes LAN až 60. Každý prohlížeč mezi nimi dopočítává pohyb želv a střel podle obnovovací frekvence obrazovky. Při kolísání sítě může být obraz o něco opožděný.
+
 Pokud se připojení zastaví, rozbal u obou hráčů **Průběh připojení**. V konzoli prohlížeče lze stejné zprávy vyhledat podle `BTB Online`. Pro diagnostiku sdílej jen text výpisu. Kód místnosti a pozvánku si nech pro spoluhráče. Pokud host čeká na odpověď, ověř, že zakladatel má otevřenou čekárnu a oba používáte aktuální web. Po přijetí ANSWER už se prohlížeče snaží spojit přímo.
 
 **LAN** funguje dál bez internetu. Zvol **Multiplayer → LAN**. Host vybere místnost ze seznamu v domácí síti a případně zadá šestimístný kód. Může také otevřít místní odkaz od zakladatele.

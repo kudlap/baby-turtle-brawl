@@ -2,6 +2,7 @@
 
 ## Web a zdroje po 0.3.0
 
+- Simulace běží v pevných krocích 60× za sekundu. Prohlížeč plynule vykresluje pohyb mezi stavy hry. Online dál přenáší 30 stavů za sekundu.
 - V režimu Online mohou oba hráči rozbalit průběh připojení. Host vidí, na který krok čeká.
 - Celé přezdívky hráčů a botů v aréně i ve skóre.
 - Tři samostatné osobní bonusy na 30 sekund s odpočtem u inventáře. Výměnu spustí úskok.

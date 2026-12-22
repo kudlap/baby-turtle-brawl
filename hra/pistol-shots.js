@@ -227,6 +227,9 @@ export async function createPistolShots(layer, findHits) {
     draw(delta, width, height) {
       for (let i = shots.length - 1; i >= 0; i--) {
         const shot = shots[i];
+        shot.oldX = shot.x;
+        shot.oldY = shot.y;
+        shot.oldDistance = shot.distance;
         if (shot.edgeMode) {
           const hit = (x, y, nextX, nextY) => traceHits(shot, x, y, nextX, nextY);
           const { expired } = advanceEdgeShot(shot, delta / 1000, width, height, hit, paintPulse);
@@ -258,6 +261,7 @@ export async function createPistolShots(layer, findHits) {
           shot.sprite.style.height = `${shot.size}px`;
           shot.sprite.style.opacity = String(Math.min(1, (1 - progress) / .22));
         }
+        if (!shot.range) shot.distance += Math.hypot(shot.vx, shot.vy) * travelTime;
         const nextX = shot.x + shot.vx * travelTime;
         const nextY = shot.y + shot.vy * travelTime;
         if (traceHits(shot, shot.x, shot.y, nextX, nextY, oldDistance)) {
@@ -285,6 +289,16 @@ export async function createPistolShots(layer, findHits) {
         } else {
           positionSprite(shot);
         }
+      }
+    },
+    present(mix) {
+      for (const shot of shots) {
+        if (shot.oldX === undefined) continue;
+        const dx = shot.x - shot.oldX, dy = shot.y - shot.oldY;
+        const travel = shot.distance - shot.oldDistance;
+        if (Math.hypot(dx, dy) > travel + 1) continue; // Wrapped at an edge.
+        positionSprite({ ...shot, x: shot.oldX + dx * mix, y: shot.oldY + dy * mix,
+          distance: shot.oldDistance + travel * mix });
       }
     },
     threats(fighter, radius) {

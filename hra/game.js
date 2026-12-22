@@ -1,3 +1,4 @@
+import { simulationClock, stepMs, interpolateActor } from "./timing.js";
 import { distinctNames } from "./player-names.js";
 import { createFighter, setOverlay } from "./fighter-ui.js";
 import { createLan } from "./lan-host.js";
@@ -53,7 +54,7 @@ let height = 0;
 let size = 0;
 let playing = false;
 let stopped = false;
-let inputResetTime = 0;
+let simulationTime = 0;
 let roundPending = false;
 let nextObservation = 0;
 
@@ -126,7 +127,6 @@ function clearInput() {
     fighter.mask = 0;
     if (pausedAt === null) fighter.dash = null;
   }
-  inputResetTime = gameTime();
 }
 
 function bindMovement(fighter) {
@@ -371,7 +371,7 @@ function advancePads(now) {
     const fire = padPressed(pad, fighter.pad.buttons.fire);
     const dodge = padPressed(pad, fighter.pad.buttons.dodge);
     const cycle = padPressed(pad, fighter.pad.buttons.cycle);
-    if (fire && !fighter.padFire) pressTrigger(fighter, "gamepad-fire");
+    if (fire && !fighter.padFire) pressTrigger(fighter, "gamepad-fire", now);
     if (!fire) fighter.triggers.delete("gamepad-fire");
     if (dodge && !fighter.padDodge && fighter.hp && !portal.contains(fighter)) fighter.dashRequested = true;
     if (cycle && !fighter.padCycle) switchWeapon(fighter);
@@ -379,9 +379,8 @@ function advancePads(now) {
   }
 }
 
-function pressTrigger(fighter, input) {
+function pressTrigger(fighter, input, now = gameTime()) {
   if (!playing || pause.open || !fighter.hp || portal.contains(fighter) || fighter.triggers.has(input)) return;
-  const now = gameTime();
   if (!fighter.weapon) return;
   fighter.triggers.add(input);
   fighter.fireQueue = fighter.fireQueue.filter(until => until > now);
@@ -539,7 +538,7 @@ function nearestOpponent(fighter, live) {
 }
 
 function registerHits(shot, x, y, nextX, nextY, padding, showImpact) {
-  const now = gameTime();
+  const now = simulationTime;
   const { owner, returning } = shot;
   let victim, hit;
   for (const target of fighters) {
@@ -601,7 +600,8 @@ async function start() {
 
   resize();
   new ResizeObserver(resize).observe(arena);
-  let previous = gameTime();
+  const clock = simulationClock();
+  let current = [], previous = [];
 
   function advanceNpc(npc, delta, now, live) {
     npc.focus = trackOpponent(npc, npc.focus, live);
@@ -741,14 +741,39 @@ async function start() {
     if (stopped) return;
     requestAnimationFrame(update);
     if (pausedAt !== null) return;
-    const now = gameTime(timestamp);
-    const from = Math.max(previous, inputResetTime, now - 60);
-    const delta = Math.max(0, now - from);
-    previous = Math.max(from, now);
     if (!playing || document.hidden || !width || !height) {
       if (!playing) shots.clear();
       return;
     }
+    const now = gameTime(timestamp);
+    if (roundPending) {
+      clock.reset(now);
+      previous = current = [];
+    }
+    const mix = clock.advance(now, simulate);
+    // Display positions only. Collision tests, muzzle origins and network state
+    // always use the unmodified fixed-step sprites.
+    const visible = current.map(sprite => {
+      const prior = previous.find(s => s.id === sprite.id);
+      const shown = interpolateActor(sprite, prior, 1 - mix, 1);
+      const fighter = fighters.find(f => f.id === sprite.id);
+      if (fighter && !fighter.marker.hidden) {
+        const shift = shown === sprite ? "" : `${shown.x - sprite.x}px ${shown.y - sprite.y}px`;
+        fighter.marker.style.translate = fighter.tip.style.translate = shift;
+      }
+      if (fighter && !fighter.hp) fighter.halo(shown);
+      return shown;
+    });
+    shots.present(mix);
+    wallpaper.rustle(visible, reducedMotion.matches);
+    renderer.draw(visible.sort((a, b) => a.y - b.y), width, height);
+    status.hidden = true;
+  }
+
+  function simulate(now, tick, remaining) {
+    simulationTime = now;
+    const delta = tick === 0 ? 0 : stepMs;
+    const from = now - delta;
     if (roundPending) {
       fighters.forEach((fighter, index) => spawn(fighter, starts[index], now));
       shots.clear();
@@ -822,10 +847,11 @@ async function start() {
       const point = muzzle ? muzzlePoint(sprite.x, sprite.y, size, sprite.stretch, sprite.sway, muzzle, manifest.cell) : null;
       setOverlay(fighter, sprite, aim, point, size);
     }
-    wallpaper.rustle(sprites, reducedMotion.matches);
-    renderer.draw(sprites.sort((a, b) => a.y - b.y), width, height);
-    if (lan.due(timestamp)) {
+    previous = current;
+    current = sprites.sort((a, b) => a.y - b.y);
+    if (lan.due(tick, remaining)) {
       lan.frame({
+        tick,
         sprites: sprites.map(({id, name, frame, x, y, size, stretch, sway, flash, opacity, clipY}) =>
           [id, name, frame, x, y, size, stretch, sway, flash, opacity, clipY]),
         actors: fighters.map(f => [f.id, f.hp, f.kos, f.taken, !f.marker.hidden,
@@ -834,7 +860,6 @@ async function start() {
         shots: shots.snapshot(), pickups: arenaObjects.snapshot(), portal: portal.snapshot(), perks: perks.snapshot(),
       }, humans);
     }
-    status.hidden = true;
   }
 
   requestAnimationFrame(update);
