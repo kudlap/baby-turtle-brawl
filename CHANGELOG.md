@@ -1,15 +1,27 @@
 # Co je nového
 
-## Web a zdroje po 0.3.0
+## 0.4.1
 
+- Hlavní nabídka má tři volby. Ovládání najdeš u nastavení zápasu, v čekárně a v pauze. Kliknutím vedle podnabídky se vrátíš zpět.
+- Během zápasu Esc zapíná i vypíná pauzu stejně jako P.
+- V aréně leží nejvýš dva bonusy současně. Zbraně a bonusy se doplňují s odstupem alespoň 125 herních pixelů.
+- V Akci střely při míření myší létají z ústí zbraně přímo ke kurzoru v libovolném úhlu. Platí i pro hosty v síti.
+- V Akci přestane želva sledovat nehybný kurzor po 0,3 sekundy, pokud nedržíš levé tlačítko.
+- Animované ukázky při startu představují Klasiku se čtyřmi směry a Akci s osmi směry a mířením myší nebo pravou páčkou. V síťovém zápase vybírá režim zakladatel.
+- Bonusy mají nové kreslené symboly. Na kartě hráče se u bonusu zobrazuje jen symbol a odpočet. Během čekání na další Výměnu symbol zeslábne.
+- Menší symboly bonusů se objevují mezi stébly a na okraji trsů. Přední řada trávy je částečně zakrývá. Každý další sebraný symbol nahradí předchozí bonus a spustí nových 20 sekund.
+- S modrým Průchodem želva plynule projde hranou nebo rohem. Zasáhnout ji lze na obou stranách, bod se započítá jen jednou. Oranžový Průlet dál platí pro střely.
+- Černá díra a její výstupy se vyhýbají trsům trávy.
+
+### Další změny od verze 0.3.0
 - Simulace běží v pevných krocích 60× za sekundu. Prohlížeč plynule vykresluje pohyb mezi stavy hry. Online dál přenáší 30 stavů za sekundu.
 - V režimu Online mohou oba hráči rozbalit průběh připojení. Host vidí, na který krok čeká.
 - Celé přezdívky hráčů a botů v aréně i ve skóre.
-- Tři samostatné osobní bonusy na 30 sekund s odpočtem u inventáře. Výměnu spustí úskok.
+- Výměnu spustí úskok.
 - Devět průchozích trsů trávy se čtyřmi řadami stébel.
 - Nový zásah s hvězdičkami, pádem na krunýř a svatozáří. Doba návratu zůstala 1,05 sekundy.
 - Opraveno načítání ikon zbraní po spuštění zápasu přes přímou LAN pozvánku.
-- Pro síťový zápas potřebují všichni stejnou novou verzi.
+- Pro síťový zápas použijte na všech zařízeních web nebo instalaci 0.4.1.
 
 ## 0.3.0
 

@@ -89,7 +89,7 @@ export async function createRenderer(canvas, manifest, onError, capacity) {
   const alignment = device.limits.minUniformBufferOffsetAlignment;
   const stride = Math.ceil(64 / alignment) * alignment;
   const uniforms = device.createBuffer({
-    size: stride * capacity,
+    size: stride * capacity * 4, // A corner crossing can show four pieces of one sprite.
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
   });
   const sampler = device.createSampler({ minFilter: "linear", magFilter: "linear" });

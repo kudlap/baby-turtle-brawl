@@ -11,7 +11,7 @@ export function initMenuKeys() {
   window.addEventListener("keydown", event => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     const root = document.activeElement?.closest("dialog[open]") || document.querySelector("dialog[open]") || (!menu.hidden && menu);
-    if (!root || root.id === "videos") return;
+    if (!root) return;
     const current = document.activeElement;
     const key = event.key;
     if (key === "Escape" || current.matches("input")) return;

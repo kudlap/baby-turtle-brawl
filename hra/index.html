@@ -10,11 +10,11 @@
   <link rel="stylesheet" href="menus.css">
   <script type="module">
     const loading = document.querySelector("#menu-loading");
-    Promise.all([import("./game.js"), import("./videos.js")]).then(() => {
+    Promise.all([import("./game.js"), import("./mode-picker.js")]).then(() => {
       loading.hidden = true;
       document.querySelector(".home-actions").hidden = false;
       document.querySelector("#menu-hint").hidden = false;
-      document.querySelector("#local-game").focus({ preventScroll: true });
+      document.querySelector("#change-mode").click();
     }).catch(error => {
       loading.textContent = "Hru se nepodařilo načíst. Obnov stránku.";
       console.error(error);
@@ -29,9 +29,8 @@
         <p class="menu-help" id="menu-loading" role="status">Načítám hru…</p>
         <nav hidden class="home-actions" aria-label="Hlavní menu">
           <button id="local-game" class="primary">Hrát na tomto PC</button>
+          <button id="change-mode">Vybrat režim</button>
           <button id="multiplayer">Multiplayer</button>
-          <button data-controls>Ovládání</button>
-          <button id="show-videos" aria-haspopup="dialog">Videa</button>
         </nav>
         <p hidden id="menu-hint" class="menu-help">↑ ↓ Výběr　 Enter Potvrdit　 Esc Zpět</p>
       </div>
@@ -55,7 +54,7 @@
       <p id="status" role="status">Načítám animace…</p>
       <div class="arena-hud">
         <div class="arena-tools">
-          <button id="pause-game" class="arena-tool" type="button" aria-label="Pauza (P)" aria-keyshortcuts="P" title="Pauza (P)">Ⅱ <kbd>P</kbd></button>
+          <button id="pause-game" class="arena-tool" type="button" aria-label="Pauza (P / Esc)" aria-keyshortcuts="P Escape" title="Pauza (P / Esc)">Ⅱ <kbd>P / Esc</kbd></button>
           <button id="arena-fullscreen" class="arena-tool fullscreen-button" type="button" aria-label="Celá obrazovka" title="Celá obrazovka" hidden><span aria-hidden="true"></span></button>
         </div>
       </div>
@@ -63,7 +62,26 @@
       </div>
     </section>
   </main>
-  <dialog id="match" class="panel" aria-label="Místní hra">
+  <dialog id="mode-picker" aria-labelledby="mode-title">
+    <strong>Baby Turtle Brawl</strong>
+    <h2 id="mode-title">Jak chceš hrát?</h2>
+    <div class="mode-pair">
+      <button id="classic-mode">
+        <b>Klasika</b><span>4 směry · klávesnice</span>
+        <canvas aria-hidden="true" width="960" height="560"></canvas>
+        <em>Kam jdeš, tam střílíš.</em>
+        Šipky nebo WASD pro pohyb<br>J nebo mezerník pro střelbu
+      </button>
+      <button id="action-mode">
+        <b>Akce</b><span>8 směrů · klávesnice a myš</span>
+        <canvas aria-hidden="true" width="960" height="560"></canvas>
+        <em>Střílej přímo na kurzor.</em>
+        Šipky nebo WASD pro pohyb<br>Myší miř a levým tlačítkem střílej
+      </button>
+    </div>
+    <p>← → Výběr　 Enter Potvrdit　 ·　 V síti volí režim zakladatel.</p>
+  </dialog>
+  <dialog closedby="any" id="match" class="panel" aria-label="Místní hra">
     <h2>Místní hra</h2>
     <div id="local-options">
       <div id="participants">
@@ -122,37 +140,9 @@
   <dialog id="pause" class="panel" aria-labelledby="pause-title">
     <h2 id="pause-title">Pauza</h2>
     <p id="lan-lost" hidden>Spojení skončilo. Pro nové připojení založ další zápas.</p>
-    <button id="resume-game" class="primary" autofocus>Pokračovat <kbd>P</kbd></button>
+    <button id="resume-game" class="primary" autofocus>Pokračovat <kbd>P / Esc</kbd></button>
     <button data-controls>Ovládání</button>
     <button id="return-menu" class="back">Ukončit zápas</button>
   </dialog>
-  <dialog id="videos" aria-label="Videa želvy">
-    <form method="dialog">
-      <select id="video-set" aria-label="Zbraň">
-        <option value="vsechny-pozy">Všechny pózy</option>
-        <option value="bez-zbrane">Bez zbraně</option>
-        <option value="pistole">Pistole</option>
-        <option value="brokovnice">Brokovnice</option>
-        <option value="jiskrova-pistole">Jiskrová pistole</option>
-        <option value="bublinomet">Bublinomet</option>
-        <option value="prak">Prak</option>
-      </select>
-      <select id="video-direction" aria-label="Směr" disabled>
-        <option value="">Všechny směry</option>
-        <option value="n">Sever</option>
-        <option value="ne">Severovýchod</option>
-        <option value="e">Východ</option>
-        <option value="se">Jihovýchod</option>
-        <option value="s">Jih</option>
-        <option value="sw">Jihozápad</option>
-        <option value="w">Západ</option>
-        <option value="nw">Severozápad</option>
-      </select>
-      <button aria-label="Zavřít videa">×</button>
-    </form>
-    <video controls muted loop playsinline></video>
-    <p role="alert" hidden>Video se nepodařilo přehrát.</p>
-  </dialog>
 </body>
 </html>
-

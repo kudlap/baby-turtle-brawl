@@ -1,4 +1,5 @@
 import { weapons } from "./weapons.js";
+export const pickupGap = 125;
 const respawnDelay = 5000;
 const duplicateChance = .10;
 
@@ -44,16 +45,16 @@ export function createArenaObjects(layer, hud) {
     return { x: padX + (width - 2 * padX) * u, y: top + (bottom - top) * v };
   }
 
-  function spawn(slot, fighters, weapon, portal) {
+  function spawn(slot, fighters, weapon, portal, bonuses) {
     let bestRoom = -Infinity;
     const occupied = slots.filter(other => other !== slot && other.element);
+    const pickups = [...occupied, ...bonuses];
     function consider(u, v) {
       const candidate = point(u, v);
+      if (pickups.some(other => Math.hypot(candidate.x - other.x, candidate.y - other.y) < pickupGap)) return;
       const room = Math.min(
         portal ? Math.hypot(candidate.x - portal.x, candidate.y - portal.y) - 100 : Infinity,
         ...fighters.map(fighter => Math.hypot(candidate.x - fighter.x, candidate.y - fighter.y) - 74),
-        ...occupied.map(other =>
-          Math.hypot(candidate.x - other.x, candidate.y - other.y) - 70),
       );
       if (room > bestRoom) {
         Object.assign(slot, { u, v, ...candidate });
@@ -68,7 +69,7 @@ export function createArenaObjects(layer, hud) {
         for (const v of [.1, .5, .9]) consider(u, v);
       }
     }
-    show(slot, weapon);
+    if (bestRoom > -Infinity) show(slot, weapon);
   }
 
   function show(slot, weapon) {
@@ -102,13 +103,17 @@ export function createArenaObjects(layer, hud) {
       const count = 1 + Math.floor(Math.random() * 3);
       for (let index = 0; index < count; index++) slots.push({ readyAt: 0 });
     },
-    update(now, fighters, portal) {
+    update(now, fighters, portal, bonusPositions = () => []) {
       const ready = slots.filter(slot => !slot.element && now >= slot.readyAt);
       if (!ready.length) return;
+      const bonuses = bonusPositions();
       const owned = new Set(fighters.flatMap(fighter => [...fighter.ammo.keys()]));
       for (const slot of ready) {
         const weapon = choosePickup(owned);
-        if (weapon) spawn(slot, fighters, weapon, portal);
+        if (weapon) {
+          spawn(slot, fighters, weapon, portal, bonuses);
+          if (!slot.element) slot.readyAt = now + 250;
+        }
         else slot.readyAt = now + respawnDelay;
       }
     },

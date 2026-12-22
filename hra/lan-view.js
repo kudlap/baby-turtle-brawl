@@ -3,7 +3,7 @@ import { createRenderer } from "./webgpu-renderer.js";
 import { createFighter, setOverlay } from "./fighter-ui.js";
 import { createArenaWallpaper } from "./arena-wallpaper.js";
 import { createArenaObjects } from "./arena-objects.js";
-import { createArenaPerks } from "./arena-perks.js";
+import { createArenaPerks, showEdges } from "./arena-perks.js";
 import { createPortalVfx } from "./portal-vfx.js";
 import { createPistolShots } from "./pistol-shots.js";
 import { weapons } from "./weapons.js";
@@ -44,6 +44,7 @@ export async function createView(choose) {
   const names = new Map();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const queue = playbackQueue();
+  let localSprite;
   let width, height, size, me, sequence = 0, raf, paused = false;
   function schedule() {
     if (!paused && !raf && width && queue.length) raf = requestAnimationFrame(draw);
@@ -99,6 +100,8 @@ export async function createView(choose) {
       if (kind === "destination") portal.destination(args[0], args[1], reduced.matches, args[3]);
       if (kind === "preview") portal.preview(args[0], args[1], reduced.matches);
     }
+    localSprite = sprites.find(s => s.id === me);
+    showEdges(sprites, width, height);
     wallpaper.rustle(sprites, reduced.matches);
     renderer.draw(sprites.sort((a, b) => a.y - b.y), width, height);
     status.hidden = true;
@@ -112,7 +115,11 @@ export async function createView(choose) {
     queue.reset();
   }
   return {
+    aimOffset(point) {
+      return localSprite && [point.x * width - localSprite.x, point.y * height - localSprite.y];
+    },
     start(player, roster, botNames = []) {
+      localSprite = null;
       names.clear();
       roster.forEach((name, i) => names.set(`P${i + 1}`, name));
       botNames.forEach((name, i) => names.set(`AI${i + 1}`, name));
@@ -145,8 +152,8 @@ export async function createView(choose) {
           !Array.isArray(packet.portal)) throw new Error("Neplatný snímek.");
       sequence = packet.seq;
       packet.inventory = inventory;
-      packet.sprites = packet.sprites.map(([id, name, frame, x, y, size, stretch, sway, flash, opacity, clipY]) =>
-        ({id, name, frame, x, y, size, stretch, sway, flash, opacity: opacity ?? 1, clipY: clipY ?? undefined}));
+      packet.sprites = packet.sprites.map(([id, name, frame, x, y, size, stretch, sway, flash, opacity, clipY, split]) =>
+        ({id, name, frame, x, y, size, stretch, sway, flash, split, opacity: opacity ?? 1, clipY: clipY ?? undefined}));
       queue.push(packet, performance.now());
       schedule();
     },

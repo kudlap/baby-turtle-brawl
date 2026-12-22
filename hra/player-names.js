@@ -43,6 +43,7 @@ export const playerName = index => names[index];
 export function editName(index, current, taken, onSave) {
   const dialog = document.createElement("dialog");
   dialog.className = "panel name-editor";
+  dialog.setAttribute("closedby", "any");
   dialog.setAttribute("aria-label", "Jméno hráče");
   dialog.innerHTML = `
     <h2>Jméno hráče</h2>

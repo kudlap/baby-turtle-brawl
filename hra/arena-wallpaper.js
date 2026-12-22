@@ -1,5 +1,5 @@
 // The root line determines when a turtle steps in front of each row.
-const clumps = [
+export const clumps = [
   [.08,.32,.88], [.24,.57,1.1], [.38,.23,.70], [.49,.75,.9],
   [.63,.39,.86], [.81,.20,1.04], [.92,.58,.75], [.76,.83,1.14], [.12,.81,.76],
 ];
@@ -39,7 +39,8 @@ function plant(world, [u, v, scale], index) {
     const shadow = depth ? "" : '<ellipse cx="62" cy="104" rx="45" ry="17" fill="#43551c" opacity=".14"/>';
     row.innerHTML = `<svg viewBox="0 0 124 90">${shadow}<g class="left">${groups[0].join("")}</g><g class="right">${groups[1].join("")}</g></svg>`;
     world.append(row);
-    return { row, offset: offset * scale };
+    // Front blades follow the perk layer in DOM order at the same z-index.
+    return { row, offset: offset * scale, frontZ: depth === 3 ? "2" : "1" };
   });
   return { u, v, rows };
 }
@@ -171,7 +172,7 @@ export function createArenaWallpaper(canvases) {
             if (!reduced) pressure = Math.max(pressure, 1 - Math.hypot(dx / 84, dy / 73));
           }
           if (behind !== bladeRow.behind) {
-            row.style.zIndex = behind ? "0" : "1";
+            row.style.zIndex = behind ? "0" : bladeRow.frontZ;
             bladeRow.behind = behind;
           }
           const angle = Math.round(pressure * 39);

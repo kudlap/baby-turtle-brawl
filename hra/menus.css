@@ -147,3 +147,49 @@ button.player-name::after { content:" ✎"; font-size:.8em; }
   border-radius: 6px;
   font: 12px/1.5 monospace;
 }
+
+#game.aiming { cursor: crosshair; }
+#mode-picker {
+  color: var(--ink);
+  text-align: center;
+  background: var(--paper);
+  width: min(96vw, 1020px, 153dvh);
+  max-width: 96vw;
+  max-height: 97dvh;
+  border: 2px solid #ad8760;
+  border-radius: 24px;
+  padding: clamp(14px, 3vh, 32px);
+  box-shadow: 0 16px 70px #27160955;
+}
+#mode-picker::backdrop { background: #2f1e15ba; backdrop-filter: blur(7px); }
+#mode-picker strong { color: var(--rust); letter-spacing: .18em; font-size: .79rem; text-transform: uppercase; }
+#mode-picker h2 { font: bold clamp(28px,6vh,60px)/1.1 Georgia,serif; letter-spacing: -.05em; margin: .12em 0 .45em; }
+.mode-pair { display: grid; grid-template-columns: repeat(2,1fr); gap: clamp(14px,2vw,24px); }
+.mode-pair button {
+  --accent: var(--pine);
+  background: var(--card);
+  border-radius: 18px;
+  color: var(--ink);
+  border: 2px solid var(--accent);
+  padding: clamp(10px,2vh,22px) 0;
+  font: 500 clamp(13px,2.1vh,18px)/1.45 system-ui;
+  min-width: 0;
+  box-shadow: 0 4px var(--accent);
+}
+#action-mode { --accent: var(--rust); }
+.mode-pair button:is(:hover,:focus-visible) { outline: 3px solid var(--accent); outline-offset: 4px; background: #fffaed; }
+.mode-pair b { display:block; font: bold clamp(26px,5vh,48px)/1 Georgia,serif; letter-spacing: -.04em; color: var(--accent); }
+.mode-pair span { display:block; margin-top: 6px; font-weight: 720; color: var(--accent); }
+.mode-pair canvas {
+  display:block;
+  height:auto;
+  width:100%;
+  margin: 1.6vh 0;
+  background: radial-gradient(#8d633723 1px, transparent 1.3px) center / 16px 16px, #efdfc0;
+}
+.mode-pair em { display:block; font: bold 1.28em/1.2 Georgia,serif; margin-bottom: 6px; }
+#mode-picker p { margin: 2.8vh 0 0; font-size: .86rem; }
+@media (max-width: 630px) {
+  .mode-pair { grid-template-columns: 1fr; }
+  .mode-pair canvas { max-width: 300px; margin: 8px auto; }
+}

@@ -1,4 +1,4 @@
-import { actions, assignedPad, createMatchSetup, padPressed, readGamepads } from "./match-setup.js";
+import { isPauseShortcut, controls, encodeInput, bindMouse, compass, aimDirection, actions, assignedPad, createMatchSetup, padPressed, readGamepads } from "./match-setup.js";
 import { cleanName, editName, playerName } from "./player-names.js";
 import { createView } from "./lan-view.js";
 import { post, description, stateChannel, connectionLog, tracePeer } from "./rtc.js";
@@ -42,7 +42,26 @@ let storage;
 try { storage = localStorage; } catch { /* Session only */ }
 const setup = createMatchSetup(storage, guest);
 const keys = document.querySelector("#input-settings");
-let profile, lastMask = 0;
+let profile, lastInput = "0", pointer, mouseDown = false;
+function resetInput() {
+  held.clear();
+  pointer = null;
+  mouseDown = false;
+}
+function keyboardInput(pulse) {
+  if (pointer && !mouseDown && performance.now() >= pointer.until) pointer = null;
+  const offset = pointer && view?.aimOffset(pointer);
+  const flags = actions.map(action => action === pulse || (action === "fire" && mouseDown) ||
+    profile.keys[action].some(key => held.has(key)));
+  transmit(flags, offset && aimDirection(...offset, 6), pointer);
+}
+bindMouse(
+  () => controls.action && playing && !pause.open && profile.device === "keyboard",
+  point => { pointer = point; },
+  down => { mouseDown = down; keyboardInput(); },
+  () => { keyboardInput("dodge"); keyboardInput(); },
+  () => { keyboardInput("cycle"); keyboardInput(); },
+);
 function pollInputs() {
   if (!playing || pause.open) setup.poll(readGamepads());
   else if (profile.device === "pad" && !document.hidden) {
@@ -52,8 +71,8 @@ function pollInputs() {
     const digital = [12, 14, 13, 15].map(down);
     const directions = digital.some(Boolean) ? digital :
       [y < -.4, x < -.4, y > .4, x > .4];
-    transmit([...directions, down(profile.buttons.fire), down(profile.buttons.dodge), down(profile.buttons.cycle)]);
-  }
+    transmit([...directions, down(profile.buttons.fire), down(profile.buttons.dodge), down(profile.buttons.cycle)], aimDirection(pad?.axes[2] ?? 0, pad?.axes[3] ?? 0, .45));
+  } else if (pointer && !document.hidden) keyboardInput();
   requestAnimationFrame(pollInputs);
 }
 requestAnimationFrame(pollInputs);
@@ -77,7 +96,7 @@ function finish(message) {
   clearTimeout(joinTimer);
   if (peer) log?.(message, true);
   playing = false;
-  held.clear();
+  resetInput();
   player = undefined;
   const old = peer;
   peer = channel = null;
@@ -103,16 +122,17 @@ leave.onclick = () => {
   if (online) location.replace("./");
   else if (fromList) history.back();
 };
-function transmit(flags = []) {
-  const mask = flags.reduce((value, pressed, index) => pressed ? value | (1 << index) : value, 0);
-  if (playing && mask !== lastMask && channel?.readyState === "open") {
-    channel.send(String(mask));
-    lastMask = mask;
+function transmit(flags = [], direction, point) {
+  const mask = flags.reduce((value, pressed, index) => pressed ? value | (1 << index) : value, controls.action ? (compass.indexOf(direction) + 1) << 7 : 0);
+  const message = encodeInput(mask, point);
+  if (playing && message !== lastInput && channel?.readyState === "open") {
+    channel.send(message);
+    lastInput = message;
   }
 }
 function handle(event) {
   if (!playing || event.ctrlKey || event.altKey || event.metaKey) return;
-  if (event.code === "KeyP") {
+  if (isPauseShortcut(event)) {
     event.preventDefault();
     if (event.type === "keydown" && !event.repeat) requestPause(!pause.open);
     return;
@@ -123,11 +143,11 @@ function handle(event) {
   if (event.repeat) return;
   if (event.type === "keydown") held.add(event.code);
   else held.delete(event.code);
-  transmit(actions.map(action => profile.keys[action].some(key => held.has(key))));
+  keyboardInput();
 }
 window.addEventListener("keydown", handle);
 window.addEventListener("keyup", handle);
-window.addEventListener("blur", () => { held.clear(); transmit(); });
+window.addEventListener("blur", () => { resetInput(); transmit(); });
 
 async function join(token) {
   if (peer) return;
@@ -199,10 +219,11 @@ async function startConnection(token) {
             !Array.isArray(state.ready) || state.ready.length !== names.length - state.local) throw new Error();
       }
     } catch { return finish("Nekompatibilní data místnosti."); }
+    if (!playing) controls.select(state.action === true);
     if (state.start) {
       document.querySelector(".name-editor")?.close();
       profile = setup.profile();
-      lastMask = 0;
+      lastInput = "0";
       playing = true;
       keys.close();
       menu.hidden = true;
@@ -213,7 +234,7 @@ async function startConnection(token) {
     if (playing) {
       if ("paused" in state) {
         view.pause(state.paused);
-        held.clear();
+        resetInput();
         if (state.paused) {
           if (!pause.open) pause.showModal();
         } else {
@@ -242,7 +263,7 @@ async function startConnection(token) {
         if (peer === current && !playing) channel.send("name:" + name);
       });
     });
-    context.textContent = `${online ? "Online" : "Hra po LAN"} · Boti ${state.bots}`;
+    context.textContent = `${online ? "Online" : "Hra po LAN"} · ${controls.title} · Boti ${state.bots}`;
     const confirmed = state.ready[state.me - state.local];
     ready.dataset.ready = confirmed ? "yes" : "no";
     ready.textContent = confirmed ? "Zrušit připravenost" : "Jsem připraven";

@@ -25,6 +25,12 @@ function acornLift(shot, distance) {
   return 4 * height * phase * (1 - phase);
 }
 
+function pistolHeading(angle) {
+  const step = Math.PI / 4;
+  const index = Math.round(angle / step);
+  return { direction: directions[(index + 10) % 8], rotation: angle - index * step };
+}
+
 function positionSprite(shot) {
   const radius = shot.size / 2;
   const translation = `translate(${shot.x - radius}px, ${shot.y - radius}px)`;
@@ -136,7 +142,7 @@ export async function createPistolShots(layer, findHits) {
       if (!projectile) continue;
       visible.add(id);
       const angle = Math.atan2(vy, vx);
-      const direction = directions[(Math.round(angle / (Math.PI / 4)) + 10) % 8];
+      const { direction, rotation } = pistolHeading(angle);
       let sprite = remote.get(id);
       if (!sprite) {
         sprite = projectile.className ? document.createElement("span") : sprites[direction].cloneNode();
@@ -147,7 +153,7 @@ export async function createPistolShots(layer, findHits) {
       if (!projectile.className && sprite.src !== sprites[direction].src) sprite.src = sprites[direction].src;
       sprite.style.width = sprite.style.height = `${size}px`;
       sprite.style.opacity = opacity;
-      positionSprite({sprite, x, y, size, distance, hop: projectile.hop, angle: type === "spark" ? angle : undefined});
+      positionSprite({sprite, x, y, size, distance, hop: projectile.hop, angle: type === "spark" ? angle : type === "pistol" ? rotation : undefined});
     }
     for (const [id, sprite] of remote) {
       if (visible.has(id)) continue;
@@ -168,8 +174,9 @@ export async function createPistolShots(layer, findHits) {
   }
   return {
     snapshot, restore,
-    fire(direction, startX, startY, size, projectile, owner, volley, edgeMode) {
-      const [dx, dy] = aimVector(direction);
+    fire(direction, startX, startY, size, projectile, owner, volley, edgeMode, vector = aimVector(direction)) {
+      const [dx, dy] = vector;
+      const heading = projectile.className ? null : pistolHeading(Math.atan2(dy, dx));
       const length = Math.hypot(dx, dy);
       const diameter = size * projectile.size;
       const spark = projectile.className === "spark-shot";
@@ -188,7 +195,7 @@ export async function createPistolShots(layer, findHits) {
           sprite.style.width = `${diameter}px`;
           sprite.style.height = `${diameter}px`;
         } else {
-          sprite = sprites[direction].cloneNode();
+          sprite = sprites[heading.direction].cloneNode();
           sprite.alt = "";
           sprite.width = diameter;
           sprite.height = diameter;
@@ -212,7 +219,7 @@ export async function createPistolShots(layer, findHits) {
           range: projectile.range,
           growth: projectile.growth,
           hitScale: projectile.hitScale ?? .15,
-          angle: spark ? Math.atan2(vy, vx) : undefined,
+          angle: spark ? Math.atan2(vy, vx) : heading?.rotation,
           leaveTrace: spark,
           impactSize: size * projectile.impact,
         };
@@ -240,7 +247,8 @@ export async function createPistolShots(layer, findHits) {
           }
           if (shot.angle !== undefined) shot.angle = Math.atan2(shot.vy, shot.vx);
           if (shot.sprite instanceof HTMLImageElement) {
-            const direction = directions[(Math.round(Math.atan2(shot.vy, shot.vx) / (Math.PI / 4)) + 10) % 8];
+            const { direction, rotation } = pistolHeading(Math.atan2(shot.vy, shot.vx));
+            shot.angle = rotation;
             if (shot.sprite.src !== sprites[direction].src) shot.sprite.src = sprites[direction].src;
           }
           positionSprite(shot);

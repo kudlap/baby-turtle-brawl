@@ -1,4 +1,72 @@
 import { playerName, nameBadge, editName } from "./player-names.js";
+const pauseKeys = ["KeyP", "Escape"];
+
+export function isPauseShortcut(event) {
+  if (!pauseKeys.includes(event.code)) return false;
+  // Escape belongs to the controls dialog while it is above the pause menu.
+  return event.code !== "Escape" || !document.querySelector("#input-settings[open]");
+}
+
+export const compass = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
+export const controls = {
+  action: false,
+  get title() { return this.action ? "Akce · 8 směrů" : "Klasika · 4 směry"; },
+  select(action) {
+    this.action = action;
+    document.querySelector("#game").classList.toggle("aiming", action);
+    document.querySelector("#mode-help").textContent = action
+      ? "První hráč na klávesnici míří přímo na kurzor pohybem myši nebo držením levého tlačítka. Jinak míří chůzí. Levé tlačítko střílí, pravé uskakuje, kolečko mění zbraň. Na ovladači míří pravá páčka."
+      : "Čtyři směry. Želva střílí ve směru posledního pohybu.";
+  },
+};
+
+export function aimDirection(x, y, threshold) {
+  if (Math.hypot(x, y) < threshold) return null;
+  return compass[(Math.round(Math.atan2(y, x) * 4 / Math.PI) + 10) % 8];
+}
+
+// Send the target in arena coordinates independently of viewport size and zoom.
+const pointerScale = 1_000_000;
+export function encodeInput(mask, point) {
+  if (!point) return String(mask);
+  const encode = n => Math.round(Math.max(0, Math.min(1, n)) * pointerScale);
+  return `${mask}:${encode(point.x)}:${encode(point.y)}`;
+}
+
+export function decodeInput(message) {
+  if (!/^\d{1,4}(?::\d{1,7}:\d{1,7})?$/.test(message)) return null;
+  const [mask, x, y] = message.split(":").map(Number);
+  if (mask > 2047 || x > pointerScale || y > pointerScale) return null;
+  return [mask, x === undefined ? null : { x: x / pointerScale, y: y / pointerScale }];
+}
+
+export function bindMouse(enabled, point, fire, dodge, cycle) {
+  const canvas = document.querySelector("#game");
+  function aim(event) {
+    const rect = canvas.getBoundingClientRect();
+    point({
+      x: (event.clientX - rect.left) / rect.width,
+      y: (event.clientY - rect.top) / rect.height,
+      until: performance.now() + 300,
+    });
+  }
+  canvas.addEventListener("pointermove", e => { if (enabled() && (e.movementX || e.movementY)) aim(e); });
+  canvas.addEventListener("pointerdown", e => {
+    if (!enabled()) return;
+    if (e.button === 0) { aim(e); fire(true); }
+    if (e.button === 2) dodge();
+  });
+  window.addEventListener("mouseup", e => { if (enabled() && e.button === 0) fire(false); });
+  window.addEventListener("pointercancel", () => { if (enabled()) fire(false); });
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+  canvas.addEventListener("wheel", e => {
+    if (enabled() && e.deltaY) {
+      e.preventDefault();
+      cycle();
+    }
+  }, { passive: false });
+}
+
 export const maxHumans = 4;
 export const maxBots = 4;
 const storageKey = "btb-local-match-v1";
@@ -84,7 +152,7 @@ function load(storage) {
 
 export function createMatchSetup(storage, guest = null) {
   document.body.insertAdjacentHTML("beforeend", `
-  <dialog id="input-settings" class="panel" aria-label="Ovládání">
+  <dialog closedby="any" id="input-settings" class="panel" aria-label="Ovládání">
     <h2>Ovládání</h2>
           <div class="input-panel">
             <div class="player-tabs" id="player-tabs" aria-label="Nastavení hráče"></div>
@@ -93,6 +161,7 @@ export function createMatchSetup(storage, guest = null) {
               <button type="button" id="use-gamepad">Ovladač</button>
             </div>
             <div id="input-diagram"></div>
+            <p id="mode-help"></p>
             <small>Enter a nová klávesa · Esc zruší změnu</small>
             <p id="input-feedback" role="status" hidden></p>
           </div>
@@ -117,7 +186,7 @@ export function createMatchSetup(storage, guest = null) {
   const profiles = Array.from({ length: maxHumans }, (_, index) => {
     const saved = stored.profiles?.[index];
     const validKeys = source => Object.fromEntries(actions.filter(action =>
-      typeof source?.[action] === "string" && !["KeyP", "Escape"].includes(source[action]))
+      typeof source?.[action] === "string" && !pauseKeys.includes(source[action]))
       .map(action => [action, source[action]]));
     const bindings = {};
     for (const layout of ["both", "wasd", "arrows"]) {
@@ -341,7 +410,7 @@ export function createMatchSetup(storage, guest = null) {
     }
     diagram.append(actionRow);
     panel.append(diagram);
-    panel.append(shortcutRow("Pauza", [keycap("P")]));
+    panel.append(shortcutRow("Pauza", [keycap("P"), keycap("Esc")]));
     ready();
   }
 

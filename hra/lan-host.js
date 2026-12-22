@@ -1,5 +1,5 @@
 import { openOnline } from "./online.js";
-import { maxBots } from "./match-setup.js";
+import { controls, decodeInput, maxBots } from "./match-setup.js";
 import { playerName, cleanName, distinctNames, editName } from "./player-names.js";
 import { drawRoster } from "./room.js";
 import { post, description, stateChannel, connectionLog, tracePeer } from "./rtc.js";
@@ -71,7 +71,7 @@ export function createLan(start, input, setPaused, disconnected) {
   function refresh() {
     if (playing) return;
     const guests = connected();
-    const state = { name: room?.name, names: rosterNames(guests), local: 4 - capacity, ready: guests.map(g => !!g.ready),
+    const state = { action: controls.action, name: room?.name, names: rosterNames(guests), local: 4 - capacity, ready: guests.map(g => !!g.ready),
       bots: room?.botNames.length ?? 0, botNames: room?.botNames, me: 0 };
     botCount.textContent = `Boti ${state.bots}`;
     removeBot.disabled = !state.bots || !!room?.starting;
@@ -149,7 +149,10 @@ export function createLan(start, input, setPaused, disconnected) {
         if (!playing && event.data === "leave") drop();
         if (playing && (event.data === "pause" || event.data === "resume")) setPaused(event.data === "pause");
         if (playing && typeof event.data === "string" && event.data.startsWith("weapon:")) input(id, event.data.slice(7));
-        if (playing && typeof event.data === "string" && /^\d{1,4}$/.test(event.data)) input(id, Number(event.data) & 127);
+        if (playing) {
+          const packet = decodeInput(event.data);
+          if (packet) input(id, ...packet);
+        }
       };
       refresh();
     };
@@ -189,6 +192,8 @@ export function createLan(start, input, setPaused, disconnected) {
   function showPage(next) {
     search++;
     page = next;
+    // A backdrop click must not disconnect an open room.
+    dialog.setAttribute("closedby", next === "room" ? "closerequest" : "any");
     if (log && next !== "room") {
       log.panel.remove();
       log = null;
@@ -196,7 +201,7 @@ export function createLan(start, input, setPaused, disconnected) {
     opening = false;
     lanMode.hidden = onlineMode.hidden = next !== "mode";
     access.closest(".match-options").hidden = online;
-    document.querySelector("#lan-context span").textContent = online ? "Online" : "Hra po LAN";
+    document.querySelector("#lan-context span").textContent = (online ? "Online" : "Hra po LAN") + " · " + controls.title;
     host.hidden = find.hidden = next !== "home";
     options.hidden = open.hidden = next !== "host";
     list.hidden = next !== "find";
@@ -351,7 +356,7 @@ export function createLan(start, input, setPaused, disconnected) {
       const names = rosterNames(guests);
       const { botNames } = room;
       start(guests.map(g => g.id), names, botNames);
-      for (const guest of guests) guest.channel.send(JSON.stringify({ start: names, botNames }));
+      for (const guest of guests) guest.channel.send(JSON.stringify({ start: names, botNames, action: controls.action }));
       await call("close");
       room = null;
     } catch {

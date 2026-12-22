@@ -1,3 +1,4 @@
+import { clumps } from "./arena-wallpaper.js";
 import { firstContact } from "./arena-objects.js";
 import { aimVector } from "./pistol-shots.js";
 import { contactResolution } from "./sprite-contact.js";
@@ -45,12 +46,23 @@ export function createArenaPortal(canvas, hud, pickupPositions) {
     return { x: left + (right - left) * u, y: top + (bottom - top) * v };
   }
 
+  function overlapsGrass(x, y) {
+    // Includes the warning ellipse, swaying blade tips and the short front row.
+    const r = portalRadius(margin * 2) * 1.2;
+    return clumps.some(([u, v, scale]) => {
+      const dx = Math.max(0, Math.abs(x - u * width) - 62 * scale);
+      const dy = Math.max(0, v * height - 102 * scale - y, y - v * height - 18 * scale);
+      return Math.hypot(dx / r, dy / (r * .7)) < 1;
+    });
+  }
+
   function randomSpot(avoid) {
     let best;
     let bestRoom = -Infinity;
     for (let attempt = 0; attempt < 30; attempt++) {
       const spot = { u: Math.random(), v: Math.random() };
       const { x, y } = point(spot);
+      if (overlapsGrass(x, y)) continue;
       const room = Math.min(...avoid.map(other => Math.hypot(x - other.x, y - other.y)));
       if (room >= Math.max(128, margin * 2)) return spot;
       if (room > bestRoom) {
@@ -58,7 +70,7 @@ export function createArenaPortal(canvas, hud, pickupPositions) {
         best = spot;
       }
     }
-    return best;
+    return best ?? state.origin;
   }
 
   function chooseEntrance(fighters) {
@@ -73,7 +85,7 @@ export function createArenaPortal(canvas, hud, pickupPositions) {
       const spot = { u: .08 + Math.random() * .84, v: .08 + Math.random() * .80 };
       const { x, y } = point(spot);
       const distance = item => Math.hypot(x - item.x, y - item.y);
-      if (fighters.some(other => distance(other) < margin * 1.65) ||
+      if (overlapsGrass(x, y) || fighters.some(other => distance(other) < margin * 1.65) ||
           pickups.some(item => distance(item) < margin * 1.35)) continue;
       const separation = previous ? Math.min(distance(previous), Math.min(width, height) * .44) : 0;
       const score = separation * 2 - (human ? Math.abs(distance(human) - desired) : 0) + Math.random() * margin;
@@ -110,6 +122,7 @@ export function createArenaPortal(canvas, hud, pickupPositions) {
       const x = target.x + (-dx * back - dy * side) * margin / length;
       const y = target.y + (-dy * back + dx * side) * margin / length;
       if (x < left || x > right || y < top || y > bottom) continue;
+      if (overlapsGrass(x, y)) continue;
       if (avoid.some(other => Math.hypot(other.x - x, other.y - y) < margin * .85)) continue;
       if (rivals.some(other => other !== target && Math.hypot(other.x - x, other.y - y) < margin)) continue;
       return { u: (x - left) / (right - left), v: (y - top) / (bottom - top) };

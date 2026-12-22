@@ -9,8 +9,8 @@ import { createArenaObjects, firstContact } from "./arena-objects.js";
 import { weapons } from "./weapons.js";
 import { createArenaWallpaper } from "./arena-wallpaper.js";
 import { createArenaPortal } from "./arena-portal.js";
-import { createArenaPerks } from "./arena-perks.js";
-import { assignedPad, createMatchSetup, maxBots, maxHumans, padPressed, readGamepads } from "./match-setup.js";
+import { createArenaPerks, edgeCopies, showEdges } from "./arena-perks.js";
+import { isPauseShortcut, controls, bindMouse, compass as directions, aimDirection, assignedPad, createMatchSetup, maxBots, maxHumans, padPressed, readGamepads } from "./match-setup.js";
 import {
   createNpcEvasion, createNpcPolicy, facing, lineThreat, planNpc, steadyFacing, trackOpponent,
 } from "./arena-npc.js";
@@ -38,7 +38,10 @@ const respawnDelay = 1050;
 const shotBuffer = 800;
 const dashSpeed = 435;
 const starts = [[.24, .60], [.76, .60], [.50, .26], [.50, .79], [.18, .28], [.82, .28], [.13, .80], [.87, .80]];
-const directions = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
+function moveFacing(dx, dy) {
+  if (controls.action) return facing(dx, dy);
+  return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "w" : "e") : (dy < 0 ? "n" : "s");
+}
 
 let fighters = [], humans = [], bots = [];
 const movementOwners = new Map();
@@ -125,6 +128,8 @@ function clearInput() {
     fighter.dashRequested = false;
     fighter.padDirection = null;
     fighter.mask = 0;
+    fighter.pointer = fighter.aimDirection = null;
+    fighter.mouseDown = false;
     if (pausedAt === null) fighter.dash = null;
   }
 }
@@ -172,7 +177,7 @@ const lan = createLan(startMatch, remoteInput, setPaused, () => {
   }
 });
 
-function remoteInput(id, mask) {
+function remoteInput(id, mask, point = null) {
   const fighter = humans.find(f => f.remote === id);
   if (!playing || !fighter || pause.open) return;
   if (typeof mask === "string") {
@@ -180,6 +185,9 @@ function remoteInput(id, mask) {
     if (weapon && fighter.hp && fighter.ammo.has(weapon.id)) fighter.weapon = weapon;
     return;
   }
+  fighter.pointer = controls.action ? point : null;
+  fighter.aimDirection = controls.action ? directions[(mask >> 7) - 1] : null;
+  mask &= 127;
   if (fighter.mask === mask) return;
   const pressed = mask & ~fighter.mask;
   const released = fighter.mask & ~mask;
@@ -232,12 +240,13 @@ function syncFullscreen() {
 document.addEventListener("fullscreenchange", syncFullscreen);
 
 function movePress(key, start, fighter, fresh = true) {
+  fighter.horizontalLast = fighter.keys.left.includes(key) || fighter.keys.right.includes(key);
   const events = presses.get(key);
   if (portal.contains(fighter)) {
     const { up, down, left, right } = fighter.keys;
     const dx = Number(right.includes(key)) - Number(left.includes(key));
     const dy = Number(down.includes(key)) - Number(up.includes(key));
-    if (portal.select(fighter, start, facing(dx, dy), fresh, fighters)) {
+    if (portal.select(fighter, start, moveFacing(dx, dy), fresh, fighters)) {
       for (const [code, owner] of movementOwners) {
         if (owner === fighter) presses.get(code).length = 0;
       }
@@ -285,19 +294,12 @@ function switchWeapon(fighter) {
 
 window.addEventListener("keydown", event => {
   if (event.defaultPrevented || !playing || event.altKey || event.ctrlKey || event.metaKey) return;
-  if (event.code === "KeyP") {
+  if (isPauseShortcut(event)) {
     event.preventDefault();
     if (!event.repeat) setPaused(!pause.open);
     return;
   }
   if (pause.open) return;
-  if (event.code === "Escape") {
-    if (document.fullscreenElement) {
-      event.preventDefault();
-      document.exitFullscreen().catch(() => {});
-    }
-    return;
-  }
   const events = presses.get(event.code);
   if (events) {
     event.preventDefault();
@@ -330,15 +332,22 @@ window.addEventListener("keyup", event => {
   releaseMove(event.code, gameTime());
   for (const fighter of humans) fighter.triggers.delete(event.code);
 });
-canvas.addEventListener("pointerdown", event => {
-  if (event.button === 0 && humans[0] && !humans[0].pad) pressTrigger(humans[0], `pointer-${event.pointerId}`);
-});
-window.addEventListener("pointerup", event => {
-  if (event.button === 0) humans[0]?.triggers.delete(`pointer-${event.pointerId}`);
-});
-window.addEventListener("pointercancel", event => {
-  humans[0]?.triggers.delete(`pointer-${event.pointerId}`);
-});
+const mousePlayer = () => humans.find(f => !f.pad && !f.remote);
+bindMouse(
+  () => controls.action && playing && !pause.open && mousePlayer(),
+  point => { mousePlayer().pointer = point; },
+  down => {
+    const fighter = mousePlayer();
+    fighter.mouseDown = down;
+    if (down) pressTrigger(fighter, "mouse");
+    else fighter.triggers.delete("mouse");
+  },
+  () => {
+    const f = mousePlayer();
+    if (f.hp && !portal.contains(f)) f.dashRequested = true;
+  },
+  () => switchWeapon(mousePlayer()),
+);
 window.addEventListener("blur", clearInput);
 document.addEventListener("visibilitychange", () => {
   clearInput();
@@ -358,11 +367,12 @@ function advancePads(now) {
   for (const fighter of humans) {
     if (!fighter.pad) continue;
     const pad = assignedPad(fighter.pad, pads);
-    const [x = 0, y = 0] = pad?.axes ?? [];
+    const [x = 0, y = 0, rx = 0, ry = 0] = pad?.axes ?? [];
+    fighter.aimDirection = controls.action && aimDirection(rx, ry, .45);
     const digitalX = Number(padPressed(pad, 15)) - Number(padPressed(pad, 14));
     const digitalY = Number(padPressed(pad, 13)) - Number(padPressed(pad, 12));
-    const direction = digitalX || digitalY ? facing(digitalX, digitalY) :
-      Math.hypot(x, y) >= (fighter.padDirection ? .32 : .47) ? facing(x, y) : null;
+    const direction = digitalX || digitalY ? moveFacing(digitalX, digitalY) :
+      Math.hypot(x, y) >= (fighter.padDirection ? .32 : .47) ? moveFacing(x, y) : null;
     if (direction !== fighter.padDirection) {
       if (fighter.padDirection) releaseMove(`${fighter.id}:${fighter.padDirection}`, now);
       if (direction) movePress(`${fighter.id}:${direction}`, now, fighter, !fighter.padDirection);
@@ -412,7 +422,16 @@ function clamp(value, lower, upper) {
   return Math.max(lower, Math.min(value, upper));
 }
 
-function keepInside(fighter) {
+function wrap(value, limit) {
+  return value < 0 ? value + limit : value >= limit ? value - limit : value;
+}
+
+function keepInside(fighter, now = simulationTime) {
+  if (perks.canPass(fighter, now)) {
+    fighter.x = wrap(fighter.x, width);
+    fighter.y = wrap(fighter.y, height);
+    return;
+  }
   const margin = size * .5;
   fighter.x = clamp(fighter.x, margin, width - margin);
   fighter.y = clamp(fighter.y, margin, height - margin);
@@ -431,7 +450,7 @@ function spawn(fighter, point, now) {
   });
   fighter.triggers.clear();
   if (!fighter.keys) fighter.evade = createNpcEvasion();
-  fighter.direction = facing(width / 2 - fighter.x, height / 2 - fighter.y);
+  fighter.direction = moveFacing(width / 2 - fighter.x, height / 2 - fighter.y);
   fighter.pips.textContent = "•".repeat(health);
   keepInside(fighter);
 }
@@ -442,6 +461,13 @@ function canPickUp(fighter, found) {
 
 function advanceFighter(fighter, delta, dx, dy, now, aim, pace = fighter.speed) {
   if (!fighter.hp || portal.contains(fighter)) return;
+  if (!controls.action) {
+    aim = null;
+    if (dx && dy) {
+      if (Math.abs(dx) > Math.abs(dy) || (Math.abs(dx) === Math.abs(dy) && fighter.horizontalLast)) dy = 0;
+      else dx = 0;
+    }
+  }
   if (fighter.dashRequested) {
     fighter.dashRequested = false;
     if (now >= fighter.dashReadyAt && now >= fighter.stunnedUntil) {
@@ -459,13 +485,12 @@ function advanceFighter(fighter, delta, dx, dy, now, aim, pace = fighter.speed) 
   }
   if (now < fighter.stunnedUntil) dx = dy = 0;
   const distance = Math.hypot(dx, dy);
-  const oldX = fighter.x;
-  const oldY = fighter.y;
+  let oldX = fighter.x, oldY = fighter.y;
   fighter.vx = distance ? dx / distance * pace : 0;
   fighter.vy = distance ? dy / distance * pace : 0;
   if (distance) {
     if (!aim && !dash) {
-      const next = facing(dx, dy);
+      const next = moveFacing(dx, dy);
       const leavingDiagonal = Boolean(fighter.keys && fighter.wasWalking && fighter.direction.length === 2 &&
         next.length === 1 && fighter.direction.includes(next));
       fighter.cardinalTime = leavingDiagonal ? fighter.cardinalTime + delta : 0;
@@ -473,7 +498,13 @@ function advanceFighter(fighter, delta, dx, dy, now, aim, pace = fighter.speed) 
     }
     fighter.x += fighter.vx * delta / 1000;
     fighter.y += fighter.vy * delta / 1000;
-    keepInside(fighter);
+    const rawX = fighter.x, rawY = fighter.y;
+    keepInside(fighter, now);
+    // Translate the start of the short movement segment to the exit side.
+    if (perks.canPass(fighter, now)) {
+      oldX += fighter.x - rawX;
+      oldY += fighter.y - rawY;
+    }
     fighter.walkTime += delta * (!fighter.keys ? (pace > fighter.speed ? 2.45 : .70) : dash ? 2.4 : gaitRate);
   } else {
     fighter.cardinalTime = 0;
@@ -483,6 +514,14 @@ function advanceFighter(fighter, delta, dx, dy, now, aim, pace = fighter.speed) 
       fighter.settleRate = Math.max(gaitRate, (fighter.stopAt - fighter.walkTime) / 240);
     }
     fighter.walkTime = Math.min(fighter.stopAt, fighter.walkTime + delta * fighter.settleRate);
+  }
+  if (controls.action && fighter.keys && now >= fighter.stunnedUntil) {
+    if (!fighter.remote && fighter.pointer && !fighter.mouseDown && performance.now() >= fighter.pointer.until) {
+      fighter.pointer = null;
+    }
+    const p = fighter.pointer;
+    const direction = p ? aimDirection(p.x * width - fighter.x, p.y * height - fighter.y, 6) : fighter.aimDirection;
+    if (direction) fighter.direction = direction;
   }
   if (aim && now >= fighter.stunnedUntil) {
     fighter.direction = steadyFacing(fighter.direction, aim.x - fighter.x, aim.y - fighter.y);
@@ -501,13 +540,18 @@ function advanceFighter(fighter, delta, dx, dy, now, aim, pace = fighter.speed) 
 }
 
 function separate(fighters) {
+  // Also resolve an expired/replaced pass while the player stands still.
+  for (const fighter of fighters) keepInside(fighter);
   const distance = size * .34;
   for (let i = 0; i < fighters.length; i++) {
     for (let j = i + 1; j < fighters.length; j++) {
       const a = fighters[i];
       const b = fighters[j];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
+      let dx = b.x - a.x, dy = b.y - a.y;
+      if (perks.canPass(a, simulationTime) && perks.canPass(b, simulationTime)) {
+        dx -= Math.round(dx / width) * width;
+        dy -= Math.round(dy / height) * height;
+      }
       const gap = Math.hypot(dx, dy);
       if (gap >= distance) continue;
       const shift = (distance - gap) / 2;
@@ -543,13 +587,19 @@ function registerHits(shot, x, y, nextX, nextY, padding, showImpact) {
   let victim, hit;
   for (const target of fighters) {
     if (!target.hp || (!returning && target === owner) || portal.contains(target)) continue;
-    const point = firstContact(x, y, nextX, nextY, target, size * .22 + padding);
-    if (point && (!hit || point.t < hit.t)) {
-      victim = target;
-      hit = point;
+    const radius = size * .22 + padding;
+    const centers = [target];
+    if (perks.canPass(target, now)) edgeCopies(centers, { x: target.x, y: target.y }, radius, width, height);
+    for (const center of centers) {
+      const point = firstContact(x, y, nextX, nextY, center, radius);
+      if (point && (!hit || point.t < hit.t)) {
+        victim = target;
+        hit = point;
+      }
     }
   }
   if (!hit) return false;
+  victim.splitKO = perks.canPass(victim, now);
   victim.hp = 0;
   victim.knock = Math.sign(shot.vx) || 1;
   victim.pips.textContent = "";
@@ -603,6 +653,16 @@ async function start() {
   const clock = simulationClock();
   let current = [], previous = [];
 
+  function shotVector(fighter, x, y) {
+    const target = fighter.pointer;
+    if (controls.action && target) {
+      const dx = target.x * width - x, dy = target.y * height - y;
+      const length = Math.hypot(dx, dy);
+      if (length > .001) return [dx / length, dy / length];
+    }
+    return aimVector(fighter.direction);
+  }
+
   function advanceNpc(npc, delta, now, live) {
     npc.focus = trackOpponent(npc, npc.focus, live);
     if (now >= npc.decisionAt) {
@@ -626,7 +686,7 @@ async function start() {
       const rig = actorSprite(shooter, now, true);
       const muzzle = manifest.muzzles[rig.name][rig.frame];
       const [x, y] = muzzlePoint(rig.x, rig.y, size, rig.stretch, rig.sway, muzzle, manifest.cell);
-      const [dx, dy] = aimVector(shooter.direction);
+      const [dx, dy] = shotVector(shooter, x, y);
       const projectile = shooter.weapon.projectile;
       const speed = projectile.speed;
       const radius = size * (.29 + projectile.size * (projectile.hitScale ?? .15));
@@ -653,6 +713,15 @@ async function start() {
         npc.aimSnapshot?.target === aim && now >= npc.aimSnapshot.readyAt) {
       const distance = Math.hypot(aim.x - npc.x, aim.y - npc.y);
       if (distance < 385) npc.fireAt = npc.aimSnapshot;
+    }
+    // In Classic, line up on one axis, then walk toward the target to face it.
+    if (!controls.action && npc.fireAt) {
+      const dx = npc.fireAt.x - npc.x, dy = npc.fireAt.y - npc.y;
+      const horizontal = Math.abs(dx) > Math.abs(dy);
+      const align = Math.min(Math.abs(dx), Math.abs(dy)) > size * .12;
+      const alongX = horizontal !== align;
+      advanceFighter(npc, delta, alongX ? dx : 0, alongX ? 0 : dy, now);
+      return;
     }
     const move = !evade && (now < npc.decisionAt - 235 || !npc.weapon);
     advanceFighter(npc, delta, move ? npc.plan.dx : 0, move ? npc.plan.dy : 0, now, npc.fireAt ?? aim);
@@ -687,9 +756,17 @@ async function start() {
       flash: Math.max(0, (fighter.flashUntil - now) / 230) * .75,
     };
     const muzzle = manifest.muzzles[name]?.[frame];
-    const aim = muzzle ? aimVector(direction) : null;
     const point = muzzle ? muzzlePoint(sprite.x, sprite.y, size, sprite.stretch, sprite.sway, muzzle, manifest.cell) : null;
     if (preview) return sprite;
+    if (perks.canPass(fighter, now)) {
+      sprite.split = fighter.x < size / 2 || width - fighter.x < size / 2 ||
+        fighter.y < size / 2 || height - fighter.y < size / 2;
+      if (point) {
+        point[0] = wrap(point[0], width);
+        point[1] = wrap(point[1], height);
+      }
+    }
+    const aim = point && shotVector(fighter, ...point);
     setOverlay(fighter, sprite, aim, point, size);
     const weapon = fighter.weapon;
     if (point && weapon && now >= fighter.canFireAt &&
@@ -704,7 +781,7 @@ async function start() {
       }
       if (fire) {
         fighter.fireQueue.shift();
-        shots.fire(direction, ...point, size, weapon.projectile, fighter, {}, perks.shotMode(fighter, now));
+        shots.fire(direction, ...point, size, weapon.projectile, fighter, {}, perks.shotMode(fighter, now), aim);
         fighter.fired = true;
         fighter.repeatAt = now + (weapon.cooldown || 189);
         fighter.nextShot.set(weapon.id, now + Math.max(weapon.cooldown, fighter.keys ? 0 : 850));
@@ -729,7 +806,7 @@ async function start() {
     const name = reduced ? generatedClipName(f) : "knockout";
     const frame = reduced ? manifest.idleFrames[name] : Math.min(23, Math.floor(t * 24));
     return {
-      id: f.id, name, frame, size, stretch: 1, sway: 0,
+      id: f.id, split: f.splitKO, name, frame, size, stretch: 1, sway: 0,
       x: f.x + (reduced ? 0 : f.knock * size * .12 * Math.min(1, t * 3)),
       y: f.y - (reduced ? 0 : size * .22 * ghost * ghost),
       flash: reduced ? 0 : Math.max(0, .9 - 6*t) + ghost * .65,
@@ -765,6 +842,7 @@ async function start() {
       return shown;
     });
     shots.present(mix);
+    showEdges(visible, width, height);
     wallpaper.rustle(visible, reducedMotion.matches);
     renderer.draw(visible.sort((a, b) => a.y - b.y), width, height);
     status.hidden = true;
@@ -790,7 +868,7 @@ async function start() {
       const safest = starts.reduce((best, point) => spawnSpace(point) > spawnSpace(best) ? point : best);
       spawn(fighter, safest, now);
     }
-    arenaObjects.update(now, fighters.filter(fighter => fighter.hp), portal.entrancePoint());
+    arenaObjects.update(now, fighters.filter(fighter => fighter.hp), portal.entrancePoint(), perks.pickupPositions);
     advancePads(now);
     if (delta) advanceInput(from, now, advanceFighter);
     const live = fighters.filter(fighter => fighter.hp && !portal.contains(fighter));
@@ -852,8 +930,8 @@ async function start() {
     if (lan.due(tick, remaining)) {
       lan.frame({
         tick,
-        sprites: sprites.map(({id, name, frame, x, y, size, stretch, sway, flash, opacity, clipY}) =>
-          [id, name, frame, x, y, size, stretch, sway, flash, opacity, clipY]),
+        sprites: sprites.map(({id, name, frame, x, y, size, stretch, sway, flash, opacity, clipY, split}) =>
+          [id, name, frame, x, y, size, stretch, sway, flash, opacity, clipY, split]),
         actors: fighters.map(f => [f.id, f.hp, f.kos, f.taken, !f.marker.hidden,
           f.tip.hidden ? null : [f.tip.dataset.tip, parseFloat(f.tip.style.left), parseFloat(f.tip.style.top),
             parseFloat(f.tip.style.getPropertyValue("--heading"))]]),
