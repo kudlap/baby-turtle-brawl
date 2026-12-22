@@ -1,5 +1,5 @@
 import { actions, assignedPad, createMatchSetup, padPressed, readGamepads } from "./match-setup.js";
-import { editName, playerName } from "./player-names.js";
+import { cleanName, editName, playerName } from "./player-names.js";
 import { createView } from "./lan-view.js";
 import { post, description, stateChannel } from "./rtc.js";
 import { drawRoster } from "./room.js";
@@ -10,6 +10,7 @@ const status = document.querySelector("[role=status]");
 const context = document.querySelector("#context");
 const arena = document.querySelector("#arena");
 const address = new URLSearchParams(location.search).get("room");
+const online = !address && location.pathname.endsWith("/lan-guest.html") && new URLSearchParams(location.search).has("online");
 const host = address ? new URL(address) : new URL(location.origin);
 if (address && (host.protocol !== "http:" || !/^(127[.]0[.]0[.]1|192[.]168[.]\d+[.]\d+|10[.]\d+[.]\d+[.]\d+|172[.](1[6-9]|2\d|3[01])[.]\d+[.]\d+)$/.test(host.hostname) ||
     Number(host.port) < 49152)) throw new Error("Neplatná adresa místnosti.");
@@ -73,6 +74,7 @@ ready.onclick = () => {
 function finish(message) {
   playing = false;
   held.clear();
+  player = undefined;
   const old = peer;
   peer = channel = null;
   old?.close();
@@ -94,7 +96,8 @@ function finish(message) {
 leave.onclick = () => {
   if (channel?.readyState === "open") channel.send("leave");
   finish("Místnost jsi opustil.");
-  if (fromList) history.back();
+  if (online) location.replace("./");
+  else if (fromList) history.back();
 };
 function transmit(flags = []) {
   const mask = flags.reduce((value, pressed, index) => pressed ? value | (1 << index) : value, 0);
@@ -131,7 +134,11 @@ async function join(token) {
   peer = current;
   const updates = stateChannel(current);
   updates.onmessage = event => {
-    if (peer === current && playing) view.receive(JSON.parse(event.data));
+    if (peer !== current || !playing) return;
+    try {
+      if (typeof event.data !== "string" || event.data.length > 65536) throw new Error();
+      view.receive(JSON.parse(event.data));
+    } catch { finish("Neplatná data zápasu."); }
   };
   channel = current.createDataChannel("input");
   channel.onopen = () => {
@@ -139,7 +146,21 @@ async function join(token) {
   };
   channel.onmessage = event => {
     if (peer !== current) return;
-    const state = JSON.parse(event.data);
+    let state;
+    try {
+      if (typeof event.data !== "string" || event.data.length > 32768) throw new Error();
+      state = JSON.parse(event.data);
+      if (!state || typeof state !== "object") throw new Error();
+      if (!playing) {
+        const names = state.start || state.names;
+        if (!Array.isArray(names) || names.length < 2 || names.length > 4 ||
+            !Array.isArray(state.botNames ?? []) || state.botNames?.length > 4 ||
+            [...names, ...(state.botNames ?? [])].some(n => typeof n !== "string" || !n || cleanName(n) !== n)) throw new Error();
+        if (state.start ? !player : !Number.isInteger(state.local) || state.local < 1 ||
+            !Number.isInteger(state.me) || state.me < state.local || state.me >= names.length ||
+            !Array.isArray(state.ready) || state.ready.length !== names.length - state.local) throw new Error();
+      }
+    } catch { return finish("Nekompatibilní data místnosti."); }
     if (state.start) {
       document.querySelector(".name-editor")?.close();
       profile = setup.profile();
@@ -179,7 +200,7 @@ async function join(token) {
         if (peer === current && !playing) channel.send("name:" + name);
       });
     });
-    context.textContent = `Hra po LAN · Boti ${state.bots}`;
+    context.textContent = `${online ? "Online" : "Hra po LAN"} · Boti ${state.bots}`;
     const confirmed = state.ready[state.me - state.local];
     ready.dataset.ready = confirmed ? "yes" : "no";
     ready.textContent = confirmed ? "Zrušit připravenost" : "Jsem připraven";
@@ -204,6 +225,14 @@ async function join(token) {
     if (peer === current) finish("Spojení skončilo. Pro další zápas otevři novou pozvánku.");
   };
   try {
+    if (online) {
+      const { joinOnline } = await import("./online.js");
+      await joinOnline(current, token, description);
+      setTimeout(() => {
+        if (peer === current && channel.readyState !== "open") finish("Spojení se nezdařilo. Síť může vyžadovat TURN.");
+      }, 15000);
+      return;
+    }
     const { id } = await post(host.origin + "/join", { token, offer: await description(current) });
     for (let i = 0; i < 80; i++) {
       await new Promise(resolve => setTimeout(resolve, 350));
@@ -219,15 +248,55 @@ async function join(token) {
     }
     throw new Error("timeout");
   } catch (error) {
+    if (peer === current && online) {
+      finish(error.message === "full" ? "Místnost je plná." :
+        error.message === "signaling" ? "Online služba není dostupná." : "Místnost neodpovídá. Zkontroluj kód a verzi hry.");
+      return;
+    }
     if (peer === current) finish(error.message === "429" ? "Příliš mnoho pokusů. Počkej minutu." :
       error.message === "403" ? "Zkontroluj kód místnosti." : "Místnost je plná nebo nedostupná.");
   }
 }
 form.onsubmit = event => {
   event.preventDefault();
-  join(form.querySelector("input").value.trim());
+  const value = field.value.trim();
+  if (!online) return join(value);
+  const token = roomCode(value);
+  if (!token) {
+    status.textContent = "Zadej deset znaků kódu od zakladatele.";
+    field.focus();
+    return;
+  }
+  join(token);
 };
-const fromList = ["#join", "#code"].includes(location.hash);
-if (location.hash === "#join") join("");
+const field = form.querySelector("input");
+const fromList = online || ["#join", "#code"].includes(location.hash);
+let roomCode;
+if (online) {
+  window.addEventListener("keydown", event => {
+    if (!playing && event.key === "Escape" && !document.querySelector("dialog[open]")) {
+      event.preventDefault();
+      leave.click();
+    }
+  });
+  menu.classList.add("online");
+  document.querySelector(".room-card h2").textContent = "Online";
+  field.maxLength = 12;
+  field.placeholder = "ABCDE-23456";
+  field.spellcheck = false;
+  const code = location.hash.slice(1);
+  history.replaceState(null, "", location.pathname + location.search);
+  try { ({roomCode} = await import("./online.js")); }
+  catch {
+    finish("Online modul se nenačetl. Obnov stránku.");
+    form.hidden = true;
+    leave.focus();
+  }
+  if (roomCode) {
+    if (roomCode(code)) field.value = code;
+    finish("Připoj se jen k lidem, kterým důvěřuješ. Zakladatel může vidět tvoji IP adresu.");
+    if (field.value) form.querySelector("button").focus();
+  }
+} else if (location.hash === "#join") join("");
 else if (!fromList && location.hash.length > 1) join(location.hash.slice(1));
 else finish("Zadej kód od zakladatele.");

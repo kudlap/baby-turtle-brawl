@@ -65,6 +65,9 @@
 .input-panel #input-feedback { margin: 0; padding: 5px; background: #ffe2aa; }
 .input-panel .shortcut-row { display: flex; align-items: center; gap: 8px; font-size: .84rem; }
 .shortcut-row kbd { border: 1px solid var(--line); padding: 2px 6px; border-radius: 5px; }
+.network svg { width: 28px; height: 24px; margin-right: 10px; vertical-align: middle;
+  fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.guest.online input { width: 145px; text-transform: uppercase; }
 #lan { width: min(445px,94vw); }
 .address { display: flex; align-items: center; gap: 6px; justify-content: space-between; padding: 10px; background: #f3e5c7; border-radius: 10px; }
 .address code { overflow-wrap: anywhere; user-select: all; font-size: .9rem; }

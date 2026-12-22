@@ -23,6 +23,8 @@ test_loopback = "--test-loopback" in sys.argv
 class GameServer(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR can route requests to an older running game.
     allow_reuse_address = False
+    # A menu-to-guest navigation can overlap an entire batch of atlas requests.
+    request_queue_size = 128
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):

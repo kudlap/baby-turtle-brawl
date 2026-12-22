@@ -8,12 +8,6 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="menus.css">
-  <script>
-    if (location.hostname.endsWith(".github.io")) {
-      document.documentElement.classList.add("static-demo");
-    }
-  </script>
-  <style>.static-demo #lan-game { display: none; }</style>
   <script type="module">
     const loading = document.querySelector("#menu-loading");
     Promise.all([import("./game.js"), import("./videos.js")]).then(() => {
@@ -35,7 +29,7 @@
         <p class="menu-help" id="menu-loading" role="status">Načítám hru…</p>
         <nav hidden class="home-actions" aria-label="Hlavní menu">
           <button id="local-game" class="primary">Hrát na tomto PC</button>
-          <button id="lan-game">Hra po LAN</button>
+          <button id="multiplayer">Multiplayer</button>
           <button data-controls>Ovládání</button>
           <button id="show-videos" aria-haspopup="dialog">Videa</button>
         </nav>
@@ -91,6 +85,12 @@
   </dialog>
   <dialog id="lan" class="panel" aria-labelledby="lan-title">
     <h2 id="lan-title">Hra po LAN</h2>
+    <button id="lan-game" class="network" hidden>
+      <svg viewBox="0 0 28 24" aria-hidden="true"><rect x="1" y="3" width="11" height="9" rx="1.5"/><rect x="16" y="3" width="11" height="9" rx="1.5"/><path d="M6.5 12v6h15v-6M14 16v4"/></svg>LAN
+    </button>
+    <button id="online-game" class="network" hidden>
+      <svg viewBox="0 0 28 24" aria-hidden="true"><circle cx="14" cy="12" r="10"/><ellipse cx="14" cy="12" rx="4.5" ry="10"/><path d="M4 12h20M6 6.5h16M6 17.5h16"/></svg>Online
+    </button>
     <button id="host-game" class="primary">Založit místnost</button>
     <button id="find-game">Připojit se</button>
     <div id="room-list" hidden></div>
@@ -104,7 +104,7 @@
     </div>
     <button id="open-room" class="primary" hidden>Otevřít místnost</button>
     <div id="invite" hidden>
-      <div id="lan-context">Hra po LAN
+      <div id="lan-context"><span>Hra po LAN</span>
         <div class="bot-stepper" role="group" aria-label="Počet botů">
           <button id="remove-bot" aria-label="Odebrat posledního bota">−</button>
           <output id="room-bots" aria-live="polite"></output>
@@ -121,7 +121,7 @@
   </dialog>
   <dialog id="pause" class="panel" aria-labelledby="pause-title">
     <h2 id="pause-title">Pauza</h2>
-    <p id="lan-lost" hidden>Spojení LAN skončilo. Pro nové připojení založ další zápas.</p>
+    <p id="lan-lost" hidden>Spojení skončilo. Pro nové připojení založ další zápas.</p>
     <button id="resume-game" class="primary" autofocus>Pokračovat <kbd>P</kbd></button>
     <button data-controls>Ovládání</button>
     <button id="return-menu" class="back">Ukončit zápas</button>

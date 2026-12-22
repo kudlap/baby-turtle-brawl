@@ -1,3 +1,4 @@
+import { openOnline } from "./online.js";
 import { maxBots } from "./match-setup.js";
 import { playerName, cleanName, distinctNames, editName } from "./player-names.js";
 import { drawRoster } from "./room.js";
@@ -13,7 +14,12 @@ export function createLan(start, input, setPaused, disconnected) {
   const status = dialog.querySelector("[role=status]");
   const peers = new Map();
   let room, timer, playing = false, capacity, frameId = 0, lastFrame = -Infinity;
-  const call = (op, data = {}) => post("/lan", { op, host: room?.host, ...data });
+  async function call(op, data = {}) {
+    if (!room?.code) return post("/lan", { op, host: room?.host, ...data });
+    if (op === "close") room.close();
+    if (op === "answer") await room.answer(data.id, data.answer);
+    // Online admission is controlled locally by room.starting and peers.
+  }
   const connected = () => [...peers.values()].filter(p => p.channel?.readyState === "open");
   const participants = document.querySelector("#participants");
   const options = document.querySelector("#lan-options");
@@ -25,11 +31,15 @@ export function createLan(start, input, setPaused, disconnected) {
   const list = document.querySelector("#room-list");
   const access = document.querySelector("#room-access");
   let search = 0;
-  let page;
+  let page, online = false, opening = false;
+  const lanMode = document.querySelector("#lan-game");
+  const onlineMode = document.querySelector("#online-game");
+  lanMode.disabled = !["127.0.0.1", "localhost"].includes(location.hostname);
   function configure() {
     capacity = 4 - Number(people.value);
-    open.disabled = !capacity || localStart.disabled;
+    open.disabled = opening || !capacity || localStart.disabled;
     status.textContent = !capacity ? "Nech aspoň jedno místo pro hosta." :
+      online ? "Kód sdílej jen se spoluhráči. Při přímém spojení mohou vidět tvoji IP adresu." :
       access.value === "public" ? "Připojit se může kdokoli ve stejné síti." : "Hosté místnost najdou a zadají krátký kód.";
   }
   access.onchange = configure;
@@ -71,8 +81,9 @@ export function createLan(start, input, setPaused, disconnected) {
     guests.forEach((g, i) => g.channel.send(JSON.stringify({ ...state, me: state.local + i })));
     play.disabled = !!room?.starting || localStart.disabled || !guests.length || guests.length !== peers.size || !state.ready.every(Boolean);
     status.textContent = localStart.disabled ? document.querySelector("#setup-status").textContent :
+      room?.offline ? "Obnovuji spojení pro nové hosty…" :
       peers.size > guests.length ? "Připojování…" :
-      !guests.length ? (room?.discoveryFailed ? "Hledání není dostupné. Pošli spoluhráčům odkaz." :
+      !guests.length ? (room?.code ? "Pošli spoluhráčům kód nebo zkopíruj odkaz." : room?.discoveryFailed ? "Hledání není dostupné. Pošli spoluhráčům odkaz." :
         room?.public ? "Hosté tě najdou v nabídce Připojit se." : "Hostům stačí kód za znakem #.") :
       play.disabled ? "Čeká se na potvrzení hostů." : "Všichni jsou připraveni.";
   }
@@ -92,12 +103,13 @@ export function createLan(start, input, setPaused, disconnected) {
     for (const p of all) p.peer.close();
   }
   async function accept(id, offer) {
-    const peer = new RTCPeerConnection({ iceServers: [] });
+    const peer = new RTCPeerConnection({ iceServers: room.servers ?? [] });
     const guest = { peer, id, updates: stateChannel(peer) };
     peers.set(id, guest);
     refresh();
     function drop() {
-      if (!peers.delete(id)) return;
+      if (peers.get(id) !== guest) return;
+      peers.delete(id);
       peer.close();
       if (playing) {
         input(id, 0);
@@ -115,7 +127,13 @@ export function createLan(start, input, setPaused, disconnected) {
       guest.channel = channel;
       channel.onopen = refresh;
       channel.onclose = drop;
+      let windowStart = performance.now(), messages = 0;
       channel.onmessage = event => {
+        if (peers.get(id) !== guest) return;
+        const now = performance.now();
+        if (now - windowStart >= 1000) { windowStart = now; messages = 0; }
+        if (typeof event.data !== "string" || event.data.length > 80 ||
+            ++messages > (playing ? 240 : 40) || channel.bufferedAmount > 131072) return drop();
         if (!playing && typeof event.data === "string" && event.data.startsWith("name:")) {
           guest.name = cleanName(event.data.slice(5, 29));
           refresh();
@@ -135,7 +153,7 @@ export function createLan(start, input, setPaused, disconnected) {
     try {
       await peer.setRemoteDescription({ type: "offer", sdp: offer });
       const answer = await description(peer);
-      if (peers.has(id)) await call("answer", { id, answer });
+      if (peers.get(id) === guest) await call("answer", { id, answer });
     } catch { drop(); }
   }
   async function poll(current) {
@@ -162,15 +180,26 @@ export function createLan(start, input, setPaused, disconnected) {
   function showPage(next) {
     search++;
     page = next;
+    opening = false;
+    lanMode.hidden = onlineMode.hidden = next !== "mode";
+    access.closest(".match-options").hidden = online;
+    document.querySelector("#lan-context span").textContent = online ? "Online" : "Hra po LAN";
     host.hidden = find.hidden = next !== "home";
     options.hidden = open.hidden = next !== "host";
     list.hidden = next !== "find";
     invite.hidden = next !== "room";
-    title.textContent = {home: "Hra po LAN", host: "Založit místnost", find: "Dostupné místnosti",
+    title.textContent = {mode: "Multiplayer", home: online ? "Online" : "Hra po LAN", host: "Založit místnost", find: "Dostupné místnosti",
       room: room?.name}[next];
     leave.textContent = next === "room" ? "Zavřít místnost" : "Zpět";
     status.textContent = "";
-    if (next === "home") host.focus();
+    if (next === "mode") {
+      if (lanMode.disabled) status.textContent = "LAN je dostupná v instalované hře.";
+      (online || lanMode.disabled ? onlineMode : lanMode).focus();
+    }
+    if (next === "home") {
+      if (online) status.textContent = "Hraj jen s lidmi, kterým důvěřuješ. Přímé spojení může odhalit IP adresu.";
+      host.focus();
+    }
     if (next === "host") {
       access.value = "code";
       options.prepend(participants);
@@ -227,40 +256,61 @@ export function createLan(start, input, setPaused, disconnected) {
     setTimeout(() => { if (request === search) searchRooms(request); }, 450);
   }
 
-  document.querySelector("#lan-game").onclick = () => {
-    showPage("home");
+  document.querySelector("#multiplayer").onclick = () => {
+    online = false;
+    showPage("mode");
     dialog.showModal();
   };
+  lanMode.onclick = () => { online = false; showPage("home"); };
+  onlineMode.onclick = () => { online = true; showPage("home"); };
   host.onclick = () => showPage("host");
-  find.onclick = () => showPage("find");
+  find.onclick = () => online ? location.assign("lan-guest.html?online") : showPage("find");
+  function admit(current, id, offer) {
+    if (room !== current || playing || room.starting || peers.size >= capacity || peers.has(id)) return false;
+    accept(id, offer);
+    return true;
+  }
+  function connectionChanged(current, offline) {
+    if (room !== current) return;
+    room.offline = offline;
+    refresh();
+  }
   open.onclick = async () => {
-    open.disabled = true;
+    if (opening) return;
+    opening = open.disabled = true;
+    const request = search;
+    if (online) status.textContent = "Zakládám online místnost…";
     try {
-      const request = search;
-      const created = await call("open", { limit: capacity, public: access.value === "public" });
-      if (!dialog.open || request !== search) return post("/lan", { host: created.host, op: "close" });
+      const created = online ? await openOnline(admit, connectionChanged) :
+        await call("open", { limit: capacity, public: access.value === "public" });
+      if (!dialog.open || request !== search) {
+        if (created.code) return created.close();
+        return post("/lan", { host: created.host, op: "close" });
+      }
       room = created;
       const count = Number(document.querySelector("#bot-count").value);
       room.botNames = distinctNames(Array(count).fill(""), rosterNames([]));
       room.name ??= "Čekárna";
-      if (room.public === undefined) room.discoveryFailed = true;
+      if (!online && room.public === undefined) room.discoveryFailed = true;
       const address = new URL(room.url);
-      link.textContent = address.host + address.hash;
+      link.textContent = room.code || address.host + address.hash;
+      document.querySelector("#copy-room").textContent = online ? "Kopírovat odkaz" : "Kopírovat";
       showPage("room");
       refresh();
       document.querySelector("#copy-room").focus();
-      poll(room);
+      if (!online) poll(room);
     } catch {
-      status.textContent = "Místnost nelze založit. Zkontroluj domácí síť a spusť nový server hry.";
-      open.disabled = false;
+      if (request !== search) return;
+      status.textContent = online ? "Online služba není dostupná. Zkus to později." : "Místnost nelze založit. Zkontroluj domácí síť a spusť nový server hry.";
+      opening = open.disabled = false;
     }
   };
   document.querySelector("#copy-room").onclick = async () => {
     try { await navigator.clipboard.writeText(room.url);
       const copy = document.querySelector("#copy-room");
       copy.textContent = "Hotovo";
-      setTimeout(() => { copy.textContent = "Kopírovat"; }, 1300); }
-    catch { status.textContent = "Označ odkaz a zkopíruj ho pomocí Ctrl+C."; }
+      setTimeout(() => { copy.textContent = online ? "Kopírovat odkaz" : "Kopírovat"; }, 1300); }
+    catch { status.textContent = online ? "Pošli spoluhráčům zobrazený kód." : "Označ odkaz a zkopíruj ho pomocí Ctrl+C."; }
   };
   play.onclick = async () => {
     const current = room;
@@ -298,11 +348,13 @@ export function createLan(start, input, setPaused, disconnected) {
     if (!playing) stop();
   });
   leave.onclick = () => {
-    if (page === "home" || page === "room") dialog.close();
+    if (page === "mode" || page === "room") dialog.close();
+    else if (page === "home") showPage("mode");
     else showPage("home");
   };
   dialog.addEventListener("cancel", event => {
-    if (page === "host" || page === "find") {
+    if (page === "home") { event.preventDefault(); showPage("mode"); }
+    else if (page === "host" || page === "find") {
       event.preventDefault();
       showPage("home");
     }
@@ -318,7 +370,7 @@ export function createLan(start, input, setPaused, disconnected) {
     scene(width, height, size, wallpaper) { broadcast({ width, height, size, wallpaper }); },
     pause(paused) { broadcast({ paused }); },
     due(timestamp) {
-      if (!playing || timestamp - lastFrame < 15) return false;
+      if (!playing || timestamp - lastFrame < (online ? 32 : 15)) return false;
       lastFrame = timestamp;
       return true;
     },

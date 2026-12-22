@@ -116,7 +116,11 @@ export async function createView(choose) {
       if (pending && !raf) raf = requestAnimationFrame(draw);
     },
     receive([packet, inventory]) {
-      if (packet.seq <= sequence) return;
+      if (!Number.isSafeInteger(packet.seq) || packet.seq <= sequence) return;
+      if (!Array.isArray(inventory) || !Array.isArray(packet.actors) || packet.actors.length > 8 ||
+          packet.actors.some(row => !Array.isArray(row) || !names.has(row[0])) ||
+          !Array.isArray(packet.sprites) || packet.sprites.length > 9 ||
+          !Array.isArray(packet.portal)) throw new Error("Neplatný snímek.");
       sequence = packet.seq;
       packet.inventory = inventory;
       pending = packet;

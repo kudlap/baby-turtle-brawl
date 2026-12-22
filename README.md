@@ -4,7 +4,21 @@
 
 **[Hrát v prohlížeči](https://kudlap.github.io/baby-turtle-brawl/hra/)** · [Stáhnout pro Windows](https://github.com/kudlap/baby-turtle-brawl/releases/latest) · [Zdrojový kód](hra/) · [ZIP](https://github.com/kudlap/baby-turtle-brawl/archive/refs/heads/master.zip)
 
-V prohlížeči hrajete na jednom počítači. Pro LAN stáhni v části **Assets** soubor **Instalovat-…exe** nebo spusť hru ze zdrojů.
+V prohlížeči i ve Windows si můžeš zahrát na jednom počítači nebo přes internet. Pro LAN použij instalaci nebo spusť hru ze zdrojů.
+
+## Multiplayer
+
+**Online** propojí webovou a instalovanou hru od verze 0.3.0. Nikdo se nemusí registrovat.
+
+1. Zvol **Multiplayer → Online → Založit místnost**. Nastav počet místních hráčů a botů a klikni na **Otevřít místnost**.
+2. Pošli spoluhráčům kód nebo použij **Kopírovat odkaz**. Host otevře odkaz a potvrdí připojení. Kód může zadat i přes **Multiplayer → Online → Připojit se**. Na pomlčce ani velikosti písmen nezáleží.
+3. V čekárně si každý upraví jméno a ovládání. Hosté zvolí **Jsem připraven**, zakladatel pak **Spustit zápas**. Celkem mohou hrát čtyři lidé a až čtyři boti. Klávesa **P** pozastaví hru všem.
+
+**LAN** funguje dál bez internetu. Zvol **Multiplayer → LAN**. Host vybere místnost ze seznamu v domácí síti a případně zadá šestimístný kód. Může také otevřít místní odkaz od zakladatele.
+
+Pozvánku sdílej jen s lidmi, kterým důvěřuješ. Online používá pro navázání spojení PeerServer a Cloudflare STUN. Tyto služby vidí síťové údaje a při přímém spojení může protistrana vidět tvoji IP adresu. Hra posílá vstupy a stav zápasu šifrovaně přes WebRTC. Kameru ani mikrofon nepotřebuješ.
+
+Pokud spojení selže, ověř verzi hry a kód. Některé sítě přímé spojení nedovolí. Přenos přes prostředníka TURN zatím není aktivní. Neměň kvůli hře pravidla sítě. Po odchodu zakladatele je pro další zápas potřeba nová místnost.
 
 ## Stručně o původu druhu
 

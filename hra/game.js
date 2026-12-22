@@ -814,4 +814,10 @@ async function start() {
   requestAnimationFrame(update);
 }
 
-start().catch(fail);
+// Guests load the atlases in lan-view.js after joining, only once.
+let loading;
+function prepareArena() {
+  loading ??= start().catch(fail);
+}
+document.querySelector("#local-game").addEventListener("click", prepareArena);
+document.querySelector("#host-game").addEventListener("click", prepareArena);
